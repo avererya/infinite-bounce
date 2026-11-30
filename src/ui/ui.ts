@@ -246,7 +246,7 @@ export class UI {
     const show = (t: number) => {
       const d = tierDef(t), found = disc.includes(t);
       body.querySelector('#col-detail')!.innerHTML = found
-        ? `<div class="nm">Tier ${t} — ${d.name}</div><div class="ds">Base value ${formatMoney(tierValue(t))} per qualifying hit (3× the tier below). ${t === CONFIG.tiers.maxTier ? 'The highest tier: it cannot be merged further.' : 'Merge two of these for a ' + tierDef(t + 1).name + ' ball.'}</div>`
+        ? `<div class="nm">Tier ${t} — ${d.name}</div><div class="ds">Base value ${formatMoney(tierValue(t))} per qualifying hit (${CONFIG.tiers.valueRatio}× the tier below). ${t === CONFIG.tiers.maxTier ? 'The highest tier: it cannot be merged further.' : 'Merge two of these for a ' + tierDef(t + 1).name + ' ball.'}</div>`
         : `<div class="nm">Tier ${t} — undiscovered</div><div class="ds">Merge your way up (or buy Starting Tier ranks) to obtain this ball.</div>`;
     };
     for (let t = 1; t <= CONFIG.tiers.maxTier; t++) {

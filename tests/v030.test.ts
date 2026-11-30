@@ -279,16 +279,16 @@ describe('v0.3 save migration (v5 → v6)', () => {
 
 describe('v0.3 ball tiers (25)', () => {
   const NAMES = ['Standard', 'Copper', 'Gold', 'Emerald', 'Sapphire', 'Amethyst', 'Ruby', 'Plasma', 'Diamond', 'Obsidian', 'Titanium', 'Inferno', 'Frost', 'Toxic', 'Electric', 'Solar', 'Lunar', 'Nebula', 'Quantum', 'Cosmic', 'Antimatter', 'Singularity', 'Celestial', 'Eternal', 'Infinity'];
-  it('has 25 named tiers worth exactly 3^(tier-1)', () => {
+  it('has 25 named tiers worth 4.25^(tier-1) (v0.3.1)', () => {
     expect(CONFIG.tiers.maxTier).toBe(25);
     expect(TIER_TABLE).toHaveLength(25);
     for (let t = 1; t <= 25; t++) {
       expect(tierDef(t).name).toBe(NAMES[t - 1]);
-      expect(tierValue(t)).toBe(3 ** (t - 1));
-      expect(tierDef(t).value).toBe(3 ** (t - 1));
+      expect(tierValue(t)).toBeCloseTo(4.25 ** (t - 1), 6);
+      expect(tierDef(t).value).toBe(tierValue(t));
     }
-    expect(tierValue(25)).toBe(282_429_536_481);
-    expect(tierValue(20)).toBe(1_162_261_467);
+    expect(tierValue(25)).toBeCloseTo(4.25 ** 24, -3);
+    expect(tierValue(20)).toBeCloseTo(4.25 ** 19, -1);
   });
   it('every tier is visually distinguishable beyond colour (pattern, rings or sparks) and tier identities 1–8 are unchanged', () => {
     const sig = new Set<string>();

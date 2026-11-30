@@ -64,15 +64,15 @@ export const CONFIG = {
   /** a brand-new save begins with this much cash (v0.3: a lone ball in The Box earns ≈ 0.1 $/s, so without it the first extra ball takes minutes) */
   newGame: { startingCash: 10 },
   /** app version (keep in sync with package.json and public/sw.js; a test enforces this) */
-  appVersion: '0.3.0',
+  appVersion: '0.3.1',
   saveVersion: 6,
   saveKey: 'infinite-bounce:save',
   backupKey: 'infinite-bounce:save.bak',
 
   tiers: {
-    /** value(tier) = baseValue * valueRatio^(tier-1) */
+    /** value(tier) = baseValue * valueRatio^(tier-1); v0.3.1: 4.25 (was 3). Fractional values are kept unrounded. */
     baseValue: 1,
-    valueRatio: 3,
+    valueRatio: 4.25,
     /** highest tier that exists (v0.3: 25). Add rows to TIER_TABLE and raise this to extend. */
     maxTier: 25,
   },
@@ -201,6 +201,23 @@ export const CONFIG = {
     /** safe bounce power multiplier clamp */
     /** total bounce power (regular upgrade + skill tree, additive) is clamped here; physics also clamps speed */
     maxBouncePower: 2.5,
+    /**
+     * v0.3.1 minimum rebound energy: a ball landing on an upward-facing floor surface (ordinary floor, slope or pad, selected by the
+     * surface normal) leaves it with at least the speed that lifts it `minReboundFraction` of the chamber height. Stronger rebounds are
+     * untouched, only the surface-normal component is raised (horizontal/tangential motion is preserved). 0 disables.
+     */
+    minReboundFraction: 0.10,
+    /** surfaces count as floor when their inward normal points up by at least this much (|ny|) */
+    minReboundMinNy: 0.35,
+    /** on sloped floors the required normal speed is scaled by |ny|^this (1 = proportional, 0 = full minimum on every slope); 0.5 measured best (docs/rebound-experiments.md) */
+    minReboundNyPower: 0.5,
+    /** per ball and surface: at most one minimum-rebound correction per this many seconds (no repeats on persistent contact) */
+    minReboundCooldown: 0.1,
+    /** secondary failsafe: after this many consecutive low-tangential-speed floor rebounds a seeded sideways impulse is added */
+    trapStreak: 4,
+    trapTangentSpeed: 30,
+    trapImpulseMin: 40,
+    trapImpulseMax: 90,
     /** recycling */
     stuckSpeed: 40, // px/s
     stuckSeconds: 1.0,

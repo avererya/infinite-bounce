@@ -21,6 +21,8 @@ export interface PhysBall {
   trailHead: number;
   trailCount: number;
   recycles: number;
+  /** consecutive floor rebounds with almost no sideways motion (secondary trap failsafe) */
+  trapStreak: number;
 }
 
 export interface PadHit { ballId: number; tier: number; slot: number; x: number; y: number; speed: number }
@@ -52,6 +54,24 @@ export class PhysicsWorld {
   /** last time each ball was paid by ANY pad (blocks double payouts where two pads meet) */
   private lastAnyPad = new Map<number, number>();
   private pending: Array<{ ball: PhysBall; slot: number }> = [];
+  /** diagnostics: minimum-rebound corrections applied / seeded sideways trap impulses applied */
+  reboundBoosts = 0;
+  lateralKicks = 0;
+  /** tunables copied from CONFIG so experiments can vary them without touching the shared config */
+  tuning: { minReboundFraction: number; minReboundMinNy: number; minReboundCooldown: number; trapStreak: number; trapTangentSpeed: number; trapImpulseMin: number; trapImpulseMax: number; lateral: boolean; mode: 'normal' | 'scaled' | 'vertical'; nyPower: number } = {
+    minReboundFraction: P.minReboundFraction, minReboundMinNy: P.minReboundMinNy, minReboundCooldown: P.minReboundCooldown,
+    trapStreak: P.trapStreak, trapTangentSpeed: P.trapTangentSpeed, trapImpulseMin: P.trapImpulseMin, trapImpulseMax: P.trapImpulseMax,
+    /** false = never apply the lateral trap impulse (experiments) */
+    lateral: true,
+    /** normal: minimum along the surface normal · scaled: minimum × |ny| along the normal (gentler on slopes) · vertical: minimum upward vertical speed */
+    mode: 'scaled',
+    /** in 'scaled' mode the required normal speed is minimum × |ny|^nyPower */
+    nyPower: P.minReboundNyPower,
+  };
+  private chamberHeight = 520;
+  private gravity: number = P.gravity;
+  private rebounds: Array<{ ball: PhysBall; nx: number; ny: number; surface: number }> = [];
+  private reboundAt = new Map<number, number>();
   private rng: Rng;
   private opts: WorldOptions;
   readonly chamber: Chamber;
@@ -64,13 +84,15 @@ export class PhysicsWorld {
     this.engine.gravity.x = 0;
     this.engine.gravity.y = 1;
     this.engine.gravity.scale = P.gravity / 1e6; // px/ms^2
+    const ys = this.chamber.points.map((p) => p.y);
+    this.chamberHeight = Math.max(...ys) - Math.min(...ys);
     this.engine.positionIterations = 6;
     this.engine.velocityIterations = 4;
     this.buildWalls();
     this.buildPads();
     Events.on(this.engine, 'collisionStart', (ev) => this.onCollision(ev as Matter.IEventCollision<Matter.Engine>));
     Events.on(this.engine, 'collisionActive', (ev) => this.onActive(ev as Matter.IEventCollision<Matter.Engine>));
-    Events.on(this.engine, 'afterUpdate', () => this.applyKicks());
+    Events.on(this.engine, 'afterUpdate', () => { this.applyKicks(); this.applyMinRebound(); });
   }
 
   private buildWalls() {
@@ -99,6 +121,16 @@ export class PhysicsWorld {
       b.ibId = s.index;
       return b;
     });
+  }
+
+  /** px/s^2; changes the real gravitational acceleration (not ball mass). Minimum rebound speed follows it. */
+  setGravity(g: number) { this.gravity = g; this.engine.gravity.scale = g / 1e6; }
+  get gravityValue() { return this.gravity; }
+
+  /** speed (px/s) along the surface normal that a rebound must at least have */
+  get minReboundSpeed(): number {
+    const f = this.tuning.minReboundFraction;
+    return f > 0 ? Math.sqrt(2 * this.gravity * f * this.chamberHeight) : 0;
   }
 
   // ----- pads -----
@@ -130,7 +162,7 @@ export class PhysicsWorld {
     Composite.add(this.engine.world, body);
     const len = P.trailLength;
     const ball: PhysBall = {
-      id, tier, body, slowTime: 0, lowTime: 0, recycles: 0,
+      id, tier, body, slowTime: 0, lowTime: 0, recycles: 0, trapStreak: 0,
       trail: new Float32Array(len * 2), trailHead: 0, trailCount: 0,
     };
     this.balls.set(id, ball);
@@ -192,12 +224,22 @@ export class PhysicsWorld {
         // diagnostics only: count ball–ceiling collisions
         const w = a.ibKind === 'wall' ? a : b.ibKind === 'wall' ? b : null;
         if (w && w.ibId === 0 && (a.ibKind === 'ball' || b.ibKind === 'ball')) this.ceilingHits++;
+        // minimum rebound candidates: ball landing on an upward-facing ordinary wall/floor segment (never pays)
+        if (w) {
+          const bb = a.ibKind === 'ball' ? a : b.ibKind === 'ball' ? b : null;
+          const ball = bb && this.balls.get(bb.ibId!);
+          if (bb && ball) {
+            const e = edgeOf(this.chamber.points, w.ibId!);
+            this.queueRebound(ball, bb, e.nx, e.ny, 1000 + w.ibId!);
+          }
+        }
         continue; // ball-ball and ball-wall never pay
       }
       const ball = this.balls.get(ballBody.ibId!);
       if (!ball) continue;
       const slot = pad.ibId!;
       const s = this.chamber.slots[slot];
+      this.queueRebound(ball, ballBody, s.nx, s.ny, slot);
       // approach speed INTO the pad (pre-solve velocity); resting contact is ~0
       const approach = -(ballBody.velocity.x * s.nx + ballBody.velocity.y * s.ny) * V;
       if (approach < P.minHitSpeed) continue;
@@ -211,6 +253,54 @@ export class PhysicsWorld {
       this.pending.push({ ball, slot });
       this.opts.onPadHit?.({ ballId: ball.id, tier: ball.tier, slot, x: ballBody.position.x, y: ballBody.position.y, speed: approach });
     }
+  }
+
+  /** remember a landing on an upward-facing surface; the correction itself runs after the solver (afterUpdate) */
+  private queueRebound(ball: PhysBall, body: Matter.Body, nx: number, ny: number, surface: number) {
+    if (this.tuning.minReboundFraction <= 0 || -ny < this.tuning.minReboundMinNy) return;
+    const approach = -(body.velocity.x * nx + body.velocity.y * ny) * V; // pre-solve speed into the surface
+    if (approach <= 0) return;
+    const key = ball.id * 2048 + surface;
+    const last = this.reboundAt.get(key);
+    if (last !== undefined && this.time - last < this.tuning.minReboundCooldown) return;
+    this.reboundAt.set(key, this.time);
+    this.rebounds.push({ ball, nx, ny, surface });
+  }
+
+  /**
+   * Minimum rebound: after the solver (and after any pad kick) raise only the surface-normal component of the velocity up to the
+   * minimum. Stronger rebounds stay as they are; tangential speed is untouched. Secondary failsafe: a ball that keeps landing with
+   * almost no sideways motion gets a small seeded sideways impulse.
+   */
+  private applyMinRebound() {
+    if (this.rebounds.length === 0) return;
+    const vmin = this.minReboundSpeed;
+    const t = this.tuning;
+    for (const r of this.rebounds) {
+      const body = r.ball.body;
+      if (!this.balls.has(r.ball.id)) continue;
+      let vx = body.velocity.x * V, vy = body.velocity.y * V;
+      const vn = vx * r.nx + vy * r.ny;
+      const tx = -r.ny, ty = r.nx; // tangent
+      const vt = vx * tx + vy * ty;
+      let changed = false;
+      if (t.mode === 'vertical') {
+        if (-vy < vmin) { vy = -vmin; this.reboundBoosts++; changed = true; }
+      } else {
+        const need = t.mode === 'scaled' ? vmin * Math.pow(-r.ny, t.nyPower) : vmin;
+        if (vn < need) { vx += r.nx * (need - vn); vy += r.ny * (need - vn); this.reboundBoosts++; changed = true; }
+      }
+      if (Math.abs(vt) < t.trapTangentSpeed) r.ball.trapStreak++; else r.ball.trapStreak = 0;
+      if (t.lateral && r.ball.trapStreak >= t.trapStreak) {
+        const mag = t.trapImpulseMin + this.rng() * (t.trapImpulseMax - t.trapImpulseMin);
+        const sgn = this.rng() < 0.5 ? -1 : 1;
+        vx += tx * mag * sgn; vy += ty * mag * sgn;
+        r.ball.trapStreak = 0; this.lateralKicks++; changed = true;
+      }
+      if (changed) this.limit(body, vx / V, vy / V);
+    }
+    this.rebounds.length = 0;
+    if (this.reboundAt.size > 4096) for (const [k, tm] of this.reboundAt) if (this.time - tm > 2) this.reboundAt.delete(k);
   }
 
   /**

@@ -149,3 +149,8 @@ Additional chamber shapes/sizes, specialised pads, collectible machines, special
 * **Economy:** threshold `ceil(5,000,000 × 1.02^n)`, fresh saves start with $10, other prices as v0.2.3. Reward and passive formulas unchanged.
 * Per-chamber measured hit tables drive the simulators (`src/core/measured.ts`). Full data: `docs/chambers.md`, `docs/REPORT.md`.
 
+
+## v0.3.1 — 4.25× tiers and minimum bounce energy
+* **Tier value** `4.25^(tier-1)` (`CONFIG.tiers.valueRatio`), never rounded. Only the formula changed; the merge price, ball price and thresholds are as in v0.3.0.
+* **Minimum rebound** (`src/physics/world.ts`, `CONFIG.physics.minRebound*`, `trapStreak`, `trapImpulse*`): applied after the pad kick for landings on upward-facing surfaces; scaled by `|ny|^0.5` so slopes keep their character; lateral recovery failsafe for balls bouncing in place. It is baseline physics: free and not upgradeable.
+* Data and rationale: `docs/rebound-experiments.md`, `docs/merge-benchmark.md`, `docs/merge-pricing.md`, `docs/bounce-replacement.md`, `docs/targets.md`, `docs/REPORT-v0.3.1.md`.

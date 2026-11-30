@@ -110,9 +110,9 @@ describe('pad income', () => {
     for (let f = 0; f < 6 * 60 && s.run.hits === before; f++) w.step(1 / 60);
     hitCount = s.run.hits - before;
     expect(hitCount).toBeGreaterThanOrEqual(1);
-    const expectedPer = hitValue(s, 3, 4, false); // 9 * 8 * 1.9 * 1.5
+    const expectedPer = hitValue(s, 3, 4, false); // 18.0625 * 8 * 1.9 * 1.5
     expect(s.run.cashEarned / s.run.hits).toBeCloseTo(expectedPer, 6);
-    expect(expectedPer).toBeCloseTo(9 * 8 * (1 + CONFIG.upgrades.ballValue.perLevel * 3) * (1 + CONFIG.upgrades.padEfficiency.perLevel * 2), 6);
+    expect(expectedPer).toBeCloseTo(4.25 ** 2 * 8 * (1 + CONFIG.upgrades.ballValue.perLevel * 3) * (1 + CONFIG.upgrades.padEfficiency.perLevel * 2), 6);
   });
 
   it('only counts impacts above the minimum approach speed', () => {

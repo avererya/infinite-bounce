@@ -1,5 +1,26 @@
 # Changelog
 
+## 0.3.1 — Progression & physics refinement
+
+### Tiers
+* **Tier value ratio 3× → 4.25×** (`4.25^(tier-1)`, fractional values unrounded, derived from the tier number everywhere: payouts, collection, merge preview). Tier 25 ≈ 1.2e15. A tier-2 ball is 4.25 ball-1 hits, a merged ball is worth ~2.1× its two parents (was ~1.5×). Benchmark in `docs/merge-benchmark.md`.
+
+### Physics: minimum bounce energy (`docs/rebound-experiments.md`)
+* A landing on an **upward-facing surface** (floor, slope, active pad; |normal.y| ≥ 0.35) that rebounds below the minimum is raised to it: surface-normal speed ≥ `sqrt(2·g·10 %·chamber height)·|ny|^0.5`. Stronger rebounds, tangential motion and ball–ball outcomes are untouched; ordinary surfaces never pay; pad cooldowns unchanged; at most one correction per ball per surface per 0.1 s.
+* **Lateral recovery failsafe**: after 4 consecutive floor rebounds with tangential speed < 30 px/s, a seeded sideways impulse of 40–90 px/s. Emergency recycling is kept but is now essentially never needed (0.49 → 0.00 recycles/ball/min in sparse machines).
+* Selected fraction 10 % (5/10/12/15/20 % compared on all nine chambers). No upgrade, no price.
+
+### Economy
+* No price, threshold, Core or Rebirth formula changed. With 4.25× tiers and the minimum rebound the first Rebirth now arrives after ~44 min (v0.3.0: ~104 min) and the first merge after ~4.6 min; the spec targets (first merge 1–3 min, first Rebirth 90–120 min) are **not** met and need an owner decision — alternatives measured in `docs/targets.md`, nothing shipped.
+
+### Simulators and tooling
+* Casual simulator now uses the game's real saved-rate EMA for offline credit, reset on Rebirth, plus 5-minute and 2×30-minute profiles. Measurement tool takes physics tuning, chamber, gravity and tier options and reports dead-floor time, pile-ups, income and recycling.
+* New scripts: `rebound-experiment`, `rebound-select`, `merge-benchmark`, `merge-pricing`, `bounce-replacement`, `targets`, `v031-check`. `src/sim/doublehit.ts` is an evaluation prototype only (not wired into the game).
+* Bounce Power is unchanged in this release; a Gravity / Double Hit replacement is recommended in `docs/bounce-replacement.md`.
+
+### Saves
+* **Schema stays at version 6** (tier values are derived, nothing stored changes). v0.3.0 saves load and play unchanged; no offline double credit across the update (tested). Cache `infinite-bounce-v0.3.1`.
+
 ## 0.3.0 — Chamber expansion
 
 ### Chambers (data in `src/physics/chambers.ts`)
