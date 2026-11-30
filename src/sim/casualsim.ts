@@ -4,7 +4,7 @@ import { performPrestige } from '../core/prestige';
 import { SKILL_NODES, type Branch } from '../core/skillconfig';
 import { coreIncomeMultiplier, totalNodeCost, totalRanksPurchased, totalSpent } from '../core/skills';
 import { newState } from '../core/state';
-import { PURCHASE_STRATEGIES, shouldPrestige, spendCores, type PrestigePolicyId, type SkillPolicyId } from './prestigesim';
+import { PURCHASE_STRATEGIES, shouldPrestige, spendCores, type PrestigePolicyId, type SkillPolicyId, type SpendMode } from './prestigesim';
 import { incomeRate } from './simulator';
 
 /**
@@ -14,18 +14,19 @@ import { incomeRate } from './simulator';
  * end of the session) × min(away, cap) × efficiency × Idle Mastery. No offline purchases and no offline Rebirth (Rebirth
  * happens only during active play, as soon as the policy allows).
  */
-export interface CasualProfile { id: string; label: string; minutesPerDay: number; skill: SkillPolicyId; prestige: PrestigePolicyId }
+export interface CasualProfile { id: string; label: string; minutesPerDay: number; sessions?: number; skill: SkillPolicyId; prestige: PrestigePolicyId; spend?: SpendMode }
 export const CASUAL_PROFILES: CasualProfile[] = [
-  { id: 'casual', label: 'Casual (15 min/day)', minutesPerDay: 15, skill: 'balanced', prestige: 'x5' },
-  { id: 'regular', label: 'Regular (30 min/day)', minutesPerDay: 30, skill: 'balanced', prestige: 'x5' },
+  { id: 'casual', label: 'Casual (15 min/day, one session)', minutesPerDay: 15, skill: 'balanced', prestige: 'x5' },
+  { id: 'regular', label: 'Regular (30 min/day, one session)', minutesPerDay: 30, skill: 'balanced', prestige: 'x5' },
+  { id: 'short', label: 'Short sessions (3 × 10 min/day)', minutesPerDay: 30, sessions: 3, skill: 'balanced', prestige: 'x5' },
   { id: 'engaged', label: 'Engaged (60 min/day)', minutesPerDay: 60, skill: 'balanced', prestige: 'x5' },
   { id: 'optimizer', label: 'Optimizer (120 min/day)', minutesPerDay: 120, skill: 'balanced', prestige: 'x5' },
 ];
-export const CASUAL_DAY_MARKS = [1, 7, 14, 30, 60, 90, 180];
+export const CASUAL_DAY_MARKS = [1, 7, 30, 90, 180, 365];
 
 export interface CasualSnapshot {
   day: number; prestiges: number; lifetimeCores: number; ranks: number; treePct: number;
-  spentByBranch: Record<string, number>; avgRunMinutes: number; offlineShare: number; startIncome: number;
+  spentByBranch: Record<string, number>; avgRunMinutes: number; offlineShare: number; startIncome: number; available: number;
 }
 
 export function simulateCasual(p: CasualProfile, days = 180): { profile: CasualProfile; snaps: CasualSnapshot[] } {
@@ -41,26 +42,30 @@ export function simulateCasual(p: CasualProfile, days = 180): { profile: CasualP
     const r = performPrestige(s, t * 1000);
     if (!r) return;
     runCount++; runSecondsSum += dur;
-    spendCores(s, p.skill);
+    spendCores(s, p.skill, p.spend ?? 'balanced');
     buyer.reset?.(); tracker.best = 0;
   };
+  const k = p.sessions ?? 1;
+  const sessionSec = (p.minutesPerDay * 60) / k;
+  const gap = (24 * 3600 - p.minutesPerDay * 60) / k;
   for (let day = 1; day <= days; day++) {
-    // returning player: offline award for the away time of the previous day
-    if (day > 1) {
-      const lim = offlineLimits(s);
-      const away = 24 * 3600 - p.minutesPerDay * 60;
-      const cash = incomeRate(s) * Math.min(away, lim.maxSeconds) * lim.efficiency * lim.idleMastery;
-      addCash(s, cash); offlineCash += cash; totalCash += cash;
-      t += away;
-    }
-    for (let sec = 0; sec < p.minutesPerDay * 60; sec++) {
-      const inc = incomeRate(s);
-      addCash(s, inc); totalCash += inc;
-      t++; runActiveSeconds++;
-      s.run.playSeconds += 1; s.lifetime.playSeconds += 1;
-      s.run.peakBalls = Math.max(s.run.peakBalls, s.balls.length);
-      for (let g = 0; g < 400 && buyer.step(s); g++) { /* spend */ }
-      if (shouldPrestige(s, p.prestige, tracker)) doPrestige();
+    for (let ses = 0; ses < k; ses++) {
+      if (day > 1 || ses > 0) {
+        // returning player: offline award for the gap before this session (the real rule: cap, efficiency, Idle Mastery)
+        const lim = offlineLimits(s);
+        const cash = incomeRate(s) * Math.min(gap, lim.maxSeconds) * lim.efficiency * lim.idleMastery;
+        addCash(s, cash); offlineCash += cash; totalCash += cash;
+        t += gap;
+      }
+      for (let sec = 0; sec < sessionSec; sec++) {
+        const inc = incomeRate(s);
+        addCash(s, inc); totalCash += inc;
+        t++; runActiveSeconds++;
+        s.run.playSeconds += 1; s.lifetime.playSeconds += 1;
+        s.run.peakBalls = Math.max(s.run.peakBalls, s.balls.length);
+        for (let g = 0; g < 400 && buyer.step(s); g++) { /* spend */ }
+        if (shouldPrestige(s, p.prestige, tracker)) doPrestige();
+      }
     }
     if (CASUAL_DAY_MARKS.includes(day)) {
       const by: Record<string, number> = {};
@@ -69,7 +74,7 @@ export function simulateCasual(p: CasualProfile, days = 180): { profile: CasualP
         day, prestiges: s.meta.prestiges, lifetimeCores: s.meta.lifetimeCoresEarned, ranks: totalRanksPurchased(s.meta),
         treePct: (100 * totalSpent(s.meta)) / treeTotal, spentByBranch: by,
         avgRunMinutes: runCount ? runSecondsSum / runCount / 60 : 0, offlineShare: totalCash > 0 ? offlineCash / totalCash : 0,
-        startIncome: coreIncomeMultiplier(s.meta),
+        startIncome: coreIncomeMultiplier(s.meta), available: s.meta.cores,
       });
     }
   }

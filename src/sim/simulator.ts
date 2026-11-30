@@ -3,7 +3,7 @@ import {
   nextBallCost, nextPadCost, nextUpgradeCost, padsFull, upgradeAtMax, upgradePad,
 } from '../core/actions';
 import { CONFIG, UPGRADE_IDS, tierValue } from '../core/config';
-import { expectedCritFactor, hitMultiplier, nextMergeCost, padMultiplier, pricePadUpgrade, stateBouncePower } from '../core/economy';
+import { expectedCritFactor, hitMultiplier, nextMergeCost, padMultiplier, pricePadUpgrade } from '../core/economy';
 import { cloneState, newState, type GameState } from '../core/state';
 import { hitsPerSecond, slotShare } from './hitmodel';
 
@@ -18,9 +18,12 @@ export function incomeRate(s: GameState): number {
   return hps * meanBall * padMean * hitMultiplier(s) * expectedCritFactor(s);
 }
 
-/** Bounce Power makes balls livelier -> slightly more hits. Conservative assumed effect (see GAME_DESIGN.md). */
-function bouncePowerHitFactor(s: GameState): number {
-  return 1 + 0.5 * (stateBouncePower(s) - 1);
+/**
+ * Bounce Power effect on the hit rate. v0.2.2 assumed +0.5 × (power − 1); the v0.2.3 benchmark (docs/bounce-power.md)
+ * measured −23 % … +8 % depending on pads and balls (negative with few pads), so the simulator now treats it as neutral.
+ */
+function bouncePowerHitFactor(_s: GameState): number {
+  return 1;
 }
 
 export type Action = { kind: string; run: () => boolean };

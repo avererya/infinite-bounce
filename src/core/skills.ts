@@ -60,10 +60,10 @@ export function nodeStatus(meta: Meta, node: SkillNodeDef): NodeStatus {
 
 export type BuyResult =
   | { ok: true; cost: number; rank: number }
-  | { ok: false; reason: 'locked-tree' | 'unknown' | 'reserved' | 'prereq' | 'max' | 'funds' };
+  | { ok: false; reason: 'locked-tree' | 'unknown' | 'reserved' | 'prereq' | 'max' | 'funds' | 'stale' };
 
-/** Permanent purchase: spends Cores, never refunds. Does NOT touch lifetimeCoresEarned (so the passive bonus is unaffected). */
-export function buySkill(s: GameState, id: string): BuyResult {
+/** Permanent purchase: spends Cores, never refunds. Lowers the available Cores (and so the passive bonus); lifetime Cores earned are untouched. */
+export function buySkill(s: GameState, id: string, expectedRank?: number): BuyResult {
   const node = NODE_BY_ID[id];
   const m = s.meta;
   if (!node || id === ROOT_ID) return { ok: false, reason: 'unknown' };
@@ -71,6 +71,7 @@ export function buySkill(s: GameState, id: string): BuyResult {
   if (node.reserved) return { ok: false, reason: 'reserved' };
   if (!prereqsMet(m, node)) return { ok: false, reason: 'prereq' };
   const r = rankOf(m, id);
+  if (expectedRank !== undefined && expectedRank !== r) return { ok: false, reason: 'stale' }; // a confirmed purchase can never apply twice
   if (r >= node.maxRank) return { ok: false, reason: 'max' };
   const cost = rankCost(node, r);
   if (!(m.cores >= cost)) return { ok: false, reason: 'funds' };
@@ -164,9 +165,50 @@ export function discounted(base: number, discount: number): number {
   return Math.max(MIN_PRICE, Math.ceil(base * (1 - discount)));
 }
 
-/** lifetime Core passive income bonus: 1 + lifetimeCoresEarned × 1% (additive; spending Cores never lowers it) */
-export function coreIncomeMultiplier(meta: Pick<Meta, 'lifetimeCoresEarned'>): number {
-  return 1 + meta.lifetimeCoresEarned * PRESTIGE.incomeBonusPerCore;
+/**
+ * Passive Core income bonus (v0.2.3): 1 + availableCores × 1% (additive, uncapped, no diminishing returns).
+ * Only UNSPENT Cores count, so buying a permanent upgrade immediately lowers it. Lifetime Cores are a career statistic only.
+ */
+export function coreIncomeMultiplier(meta: Pick<Meta, 'cores'>): number {
+  return 1 + meta.cores * PRESTIGE.incomeBonusPerCore;
+}
+
+/** purchases costing MORE than this fraction of the available Cores need a confirmation */
+export const CONFIRM_FRACTION = 0.1;
+
+export interface PurchasePreview {
+  id: string; name: string; rank: number; nextRank: number; maxRank: number;
+  cost: number; available: number; remaining: number;
+  /** cost / available (Infinity when no Cores) */
+  fraction: number;
+  needsConfirm: boolean;
+  multBefore: number; multAfter: number;
+  /** 1 − after/before: reduction of the PASSIVE multiplier only (the purchased effect is not netted in) */
+  passiveReduction: number;
+  effectNow: string; effectNext: string;
+  timing: 'immediate' | 'nextRun';
+  canBuy: boolean;
+}
+
+/** everything the confirmation dialog shows; pure and recomputed at confirmation time */
+export function previewPurchase(s: Pick<GameState, 'meta'>, id: string): PurchasePreview | null {
+  const node = NODE_BY_ID[id];
+  if (!node || id === ROOT_ID) return null;
+  const m = s.meta;
+  const rank = rankOf(m, id);
+  const cost = rank >= node.maxRank ? 0 : rankCost(node, rank);
+  const remaining = m.cores - cost;
+  const multBefore = coreIncomeMultiplier(m);
+  const multAfter = coreIncomeMultiplier({ cores: Math.max(0, remaining) });
+  const canBuy = treeUnlocked(m) && !node.reserved && prereqsMet(m, node) && rank < node.maxRank && m.cores >= cost && cost > 0;
+  return {
+    id, name: node.name, rank, nextRank: rank + 1, maxRank: node.maxRank, cost, available: m.cores, remaining,
+    fraction: m.cores > 0 ? cost / m.cores : Infinity,
+    needsConfirm: m.cores > 0 && cost / m.cores > CONFIRM_FRACTION,
+    multBefore, multAfter, passiveReduction: 1 - multAfter / multBefore,
+    effectNow: rank > 0 ? describeEffect(node, rank) : '—', effectNext: describeEffect(node, rank + 1),
+    timing: node.timing, canBuy,
+  };
 }
 
 /** format a node's effect for a given rank, e.g. "+40%" */

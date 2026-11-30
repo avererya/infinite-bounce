@@ -1,5 +1,27 @@
 # Changelog
 
+## 0.2.3 — Economy & Core refinement
+
+### Core bonus (the central change)
+* **Passive income bonus = `1 + 0.01 × AVAILABLE Cores`** (was lifetime Cores). Uncapped, no diminishing return. Spending Cores lowers it immediately; lifetime Cores are now a statistic only. Purchases already made are never refunded or recharged; no history is rewritten.
+* **Core purchase confirmation** when a purchase costs strictly more than 10 % of available Cores (exactly 10 % proceeds without a prompt). The dialog shows rank change, cost, Cores before/after, share of balance, multiplier before/after, the exact passive reduction and when the effect applies. Confirmation is bound to the displayed rank and revalidated (funds, rank) when pressed, so duplicate taps and stale dialogs cannot double-buy. Unaffordable purchases are impossible.
+* Rebirth screen and stats label the bonus as depending on available Cores.
+
+### Early prices (data in `src/core/config.ts`)
+* Ball `ceil(10 × 1.25^paid)` · merge `ceil(50 × 1.45^merges)` (tier-independent, resets on Rebirth) · first extra pad $100 (later pads ×6.5 as before). Other upgrade prices unchanged. Starting balls from Head Start are not paid purchases (counter resets on Rebirth).
+* First Rebirth threshold moved $10M → **$15M** (growth 1.02^n unchanged) because the cheaper start roughly tenfolds early speed; balanced simulated player ≈ 98 min. A run in progress keeps its stored threshold.
+* Merge button reads "Merge" with the exact price; highest-tier eligible pair is still chosen automatically.
+* One-time dismissible first-merge tutorial (persisted in the save across Rebirths; existing veterans never see it).
+
+### Save version 4 → 5
+* New `flags` (merge tutorial). Direct migration from v4 and older; veterans with merges recorded are marked as having seen the tutorial.
+
+### Bounce Power
+* Measured, retained unchanged. Harmful with few pads, marginal (+4–8 %) with 11. Recommendation in `docs/bounce-power.md`.
+
+### Tooling
+* `npm run bounce-bench`, rewritten `prestige-sim` (spend × Rebirth policy matrix) and `casual-sim` (patient / cautious). Cache `infinite-bounce-v0.2.3`.
+
 ## 0.2.2 — Machine refinement and long-term balance
 
 ### Machine

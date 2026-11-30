@@ -183,6 +183,7 @@ export class Game {
   mergeBest(): boolean {
     const r = mergeBest(this.state);
     if (!r) return false;
+    this.state.flags.mergeTutorialSeen = true; // the player found merging on their own
     const ball = this.world.mergeBodies(r.removed[0], r.removed[1], r.created, r.tier);
     this.renderer.mergeBurst(ball.body.position.x, ball.body.position.y, tierDef(r.tier).glow, tierDef(r.tier).color);
     this.renderer.addFloat(ball.body.position.x, ball.body.position.y - 14, `${tierDef(r.tier).name}!`, tierDef(r.tier).color, true);
@@ -190,8 +191,8 @@ export class Game {
     return true;
   }
 
-  buySkill(id: string): BuyResult {
-    const r = buySkill(this.state, id);
+  buySkill(id: string, expectedRank?: number): BuyResult {
+    const r = buySkill(this.state, id, expectedRank);
     if (r.ok) this.done();
     return r;
   }

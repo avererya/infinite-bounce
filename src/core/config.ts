@@ -29,8 +29,8 @@ const NAMED_TIERS: Array<Omit<TierDef, 'value'>> = [
 
 export const CONFIG = {
   /** app version (keep in sync with package.json and public/sw.js; a test enforces this) */
-  appVersion: '0.2.2',
-  saveVersion: 4,
+  appVersion: '0.2.3',
+  saveVersion: 5,
   saveKey: 'infinite-bounce:save',
   backupKey: 'infinite-bounce:save.bak',
 
@@ -45,9 +45,9 @@ export const CONFIG = {
   balls: {
     startingBalls: 1,
     capacity: 50,
-    baseCost: 24,
-    /** cost = baseCost * costGrowth^(ballsPurchasedThisRun) */
-    costGrowth: 1.3,
+    baseCost: 10,
+    /** cost = ceil(baseCost * costGrowth^(paid ball purchases this run)); starting balls from skills are not paid purchases */
+    costGrowth: 1.25,
     radius: 8,
   },
 
@@ -58,15 +58,15 @@ export const CONFIG = {
      * runMergeCount = successful merges this run (reset by Rebirth). Chosen by simulation, see docs/ECONOMY.md.
      * The minimum price (MIN_PRICE, $1) always applies; baseCost 0 ≈ free merging.
      */
-    baseCost: 250,
-    costGrowth: 1.35,
+    baseCost: 50,
+    costGrowth: 1.45,
   },
 
   pads: {
     /** maximum number of pad slots (defined by geometry, see physics/geometry.ts) */
     startingPads: 1,
     /** cost of the n-th additional pad = baseCost * costGrowth^(n-1) */
-    baseCost: 150,
+    baseCost: 100,
     costGrowth: 6.5,
     /** upgrade cost from level L to L+1 = upgradeBaseCost * upgradeGrowth^(L-1) */
     upgradeBaseCost: 1500,
@@ -210,7 +210,7 @@ export const PAD_LEVEL_COLORS = ['#7d8da3', '#4aa8ff', '#3dff9b', '#ffd84a', '#f
 /** Rebirth (prestige) tuning — all values centralized here. */
 export const PRESTIGE = {
   /** base total cash earned this run required for the FIRST Rebirth (NOT current cash) */
-  threshold: 10_000_000,
+  threshold: 15_000_000,
   /** the fixed threshold used by v0.2.0–v0.2.1 (kept for save migration + history of older runs) */
   legacyThreshold: 7_500_000,
   /** each completed Rebirth multiplies the next threshold by this: ceil(threshold × growth^completedPrestiges) */

@@ -1,30 +1,32 @@
 /**
- * Casual-play simulation report.  npm run casual-sim [-- --days 180]
- * SIMULATED daily-session players (perfect-reaction buyer during the session, real offline rules while away).
- * Writes docs/casual-sim.md. Not measured from players.
+ * Casual-play simulation report.  npx tsx scripts/casual-sim.ts --scenario patient|cautious [--days 365]
+ * Writes docs/casual-sim-<scenario>.md (npm run casual-sim runs both and merges them into docs/casual-sim.md).
+ * SIMULATED daily-session players (perfect-reaction buyer during sessions, real offline rules while away). Not player data.
  */
 import { writeFileSync } from 'node:fs';
 import { PRESTIGE } from '../src/core/config';
 import { formatNumber } from '../src/core/format';
-import { BRANCH_INFO, type Branch } from '../src/core/skillconfig';
+import type { Branch } from '../src/core/skillconfig';
 import { CASUAL_PROFILES, simulateCasual } from '../src/sim/casualsim';
 
-const days = Number(process.argv[process.argv.indexOf('--days') + 1]) || 180;
+const arg = (k: string, d: string) => { const i = process.argv.indexOf('--' + k); return i > 0 ? process.argv[i + 1] : d; };
+const days = Number(arg('days', '365'));
+const scenario = arg('scenario', 'patient');
+const cfg = scenario === 'cautious' ? { prestige: 'x2', spend: 'aggressive', label: 'cautious: Rebirth at 2× the minimum reward, spend every affordable Core' } : { prestige: 'x5', spend: 'balanced', label: 'patient: Rebirth at 5× the minimum reward, buy only purchases ≤ 20 % of the available Cores' };
 const n = (v: number) => formatNumber(v);
 const out: string[] = [];
 const log = (l = '') => { out.push(l); console.log(l); };
-log('# Casual-play simulation (v0.2.2)\n');
-log(`Simulated daily-session players. During the session: perfect-reaction balanced buyer, Rebirth once the reward reaches 2× (x2, cautious) or 5× (x5, patient) the minimum reward — each profile is shown under both so only play time differs between rows. While away: the real offline rules (cap, efficiency, Idle Mastery, saved rate = income at the end of the session) with no offline purchases and no offline Rebirth. Threshold ${n(PRESTIGE.threshold)} × ${PRESTIGE.thresholdGrowth}^Rebirths, skill policy balanced. **Simulated, not measured from players; real players are less efficient.** ${days} days.\n`);
-for (const policy of ['x2', 'x5'] as const) for (const p0 of CASUAL_PROFILES) {
-  const p = { ...p0, prestige: policy };
+log(`## Scenario — ${cfg.label}\n`);
+log(`Real offline rules while away (cap, efficiency, Idle Mastery, saved rate ≈ income at the end of the session, no offline purchases or Rebirth). Threshold ${n(PRESTIGE.threshold)} × ${PRESTIGE.thresholdGrowth}^n, balanced skills and buyer. "Tree %" = Cores spent on the tree / full tree cost.\n`);
+for (const p0 of CASUAL_PROFILES) {
+  const p = { ...p0, prestige: cfg.prestige as 'x2' | 'x5', spend: cfg.spend as 'aggressive' | 'balanced' };
   const r = simulateCasual(p, days);
-  log(`## ${p.label} — Rebirth policy ${policy === 'x2' ? 'x2 (Rebirth at 2× the minimum reward; cautious)' : 'x5 (Rebirth at 5× the minimum reward; patient)'}\n`);
-  log('| day | Rebirths | lifetime Cores | ranks | tree % | active min / run | days / Rebirth | offline share of cash | Income | Head Start | Engineering | Idle |\n|---|---|---|---|---|---|---|---|---|---|---|---|');
+  log(`### ${p.label}\n`);
+  log('| day | Rebirths | lifetime Cores | available Cores | passive × | ranks | tree % | active min/run | offline share of cash | Income | Head Start | Engineering | Idle |\n|---|---|---|---|---|---|---|---|---|---|---|---|---|');
   for (const s of r.snaps) {
     const b = (k: Branch) => n(s.spentByBranch[k] ?? 0);
-    log(`| ${s.day} | ${s.prestiges} | ${n(s.lifetimeCores)} | ${s.ranks} | ${s.treePct.toFixed(1)}% | ${s.avgRunMinutes.toFixed(1)} | ${s.prestiges ? (s.day / s.prestiges).toFixed(2) : '-'} | ${(100 * s.offlineShare).toFixed(0)}% | ${b('income')} | ${b('headstart')} | ${b('engineering')} | ${b('idle')} |`);
+    log(`| ${s.day} | ${s.prestiges} | ${n(s.lifetimeCores)} | ${n(s.available)} | ×${n(s.startIncome)} | ${s.ranks} | ${s.treePct.toFixed(1)}% | ${s.avgRunMinutes.toFixed(1)} | ${(100 * s.offlineShare).toFixed(0)}% | ${b('income')} | ${b('headstart')} | ${b('engineering')} | ${b('idle')} |`);
   }
   log('');
 }
-void BRANCH_INFO;
-writeFileSync('docs/casual-sim.md', out.join('\n') + '\n');
+writeFileSync(`docs/casual-sim-${scenario}.md`, out.join('\n') + '\n');

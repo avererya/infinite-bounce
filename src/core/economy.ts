@@ -12,7 +12,7 @@ export interface Modifiers {
   permanentBallValue: number;
   permanentPadIncome: number;
   permanentGlobalIncome: number;
-  /** 1 + lifetimeCoresEarned × 1% */
+  /** 1 + available (unspent) Cores × 1% */
   coreIncome: number;
   /** future active boosts (Overdrive etc.): 1 until implemented */
   activeBoost: number;

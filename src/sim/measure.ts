@@ -27,7 +27,7 @@ export interface Measurement {
 }
 
 /** Run the real physics headlessly and measure qualifying pad hits. */
-export function measure(balls: number, pads: number, seconds = 60, seed = 1, warmup = 8): Measurement {
+export function measure(balls: number, pads: number, seconds = 60, seed = 1, warmup = 8, opts: { bouncePower?: number } = {}): Measurement {
   pads = Math.min(PAD_SLOT_COUNT, Math.max(1, pads));
   const counts = new Array(PAD_SLOT_COUNT).fill(0);
   let counting = false;
@@ -38,6 +38,7 @@ export function measure(balls: number, pads: number, seconds = 60, seed = 1, war
     onRecycle: (_id, why) => { if (why === 'escaped') escaped++; },
   });
   world.setPadCount(pads);
+  if (opts.bouncePower !== undefined) world.bouncePower = opts.bouncePower;
   // stagger spawns like a dispenser would
   let spawned = 0;
   const dt = 1 / 60;

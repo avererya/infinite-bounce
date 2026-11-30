@@ -15,13 +15,17 @@ import { STRATEGIES, incomeRate, type Strategy } from './simulator';
  */
 
 export type SkillPolicyId = 'income' | 'headstart' | 'engineering' | 'idle' | 'balanced';
-export type PrestigePolicyId = 'immediate' | 'x2' | 'x5' | 'rate';
+export type PrestigePolicyId = 'immediate' | 'x2' | 'x5' | 'x10' | 'rate';
+/** how Cores are spent: aggressive = everything affordable; balanced = only purchases costing ≤ 20 % of the available Cores; hoard = never */
+export type SpendMode = 'aggressive' | 'balanced' | 'hoard';
+export const SPEND_MODES: SpendMode[] = ['aggressive', 'balanced', 'hoard'];
 export const SKILL_POLICIES: SkillPolicyId[] = ['income', 'headstart', 'engineering', 'idle', 'balanced'];
-export const PRESTIGE_POLICIES: PrestigePolicyId[] = ['immediate', 'x2', 'x5', 'rate'];
+export const PRESTIGE_POLICIES: PrestigePolicyId[] = ['immediate', 'x2', 'x5', 'x10', 'rate'];
 
 /** spend all affordable Cores according to the policy (cheapest purchasable node first, preferred branch first) */
-export function spendCores(s: GameState, policy: SkillPolicyId): number {
+export function spendCores(s: GameState, policy: SkillPolicyId, mode: SpendMode = 'aggressive'): number {
   let spent = 0;
+  if (mode === 'hoard') return 0;
   const preferred: Branch[] = policy === 'balanced' ? [] : [policy];
   for (let guard = 0; guard < 2000; guard++) {
     const avail = SKILL_NODES.filter((n) => nodeStatus(s.meta, n) === 'available');
@@ -34,6 +38,7 @@ export function spendCores(s: GameState, policy: SkillPolicyId): number {
       pool = avail;
     }
     const pick = pool.reduce((a, b) => (rankCost(b, s.meta.skillRanks[b.id] ?? 0) < rankCost(a, s.meta.skillRanks[a.id] ?? 0) ? b : a));
+    if (mode === 'balanced' && rankCost(pick, s.meta.skillRanks[pick.id] ?? 0) > 0.2 * s.meta.cores) break;
     const r = buySkill(s, pick.id);
     if (!r.ok) break;
     spent += r.cost;
@@ -53,6 +58,9 @@ export interface RunLog {
   lifetimeBonus: number;
   ranks: number;
   lifetimeCores: number;
+  available: number;
+  highestTier: number;
+  offlinePotential: number;
   /** Cores spent on the tree after this Rebirth's purchases */
   spent: number;
   threshold: number;
@@ -81,7 +89,7 @@ export interface Campaign {
   state: GameState;
 }
 
-export const PRESTIGE_MARKS = [1, 2, 5, 10, 25, 50, 60, 100, 200];
+export const PRESTIGE_MARKS = [1, 5, 10, 25, 50, 100, 200, 500, 1000];
 const HOUR_MARKS = [1, 5, 10, 24];
 
 function offlinePotential(s: GameState): number {
@@ -102,6 +110,7 @@ export function shouldPrestige(s: GameState, policy: PrestigePolicyId, tracker: 
     case 'immediate': return true;
     case 'x2': return reward >= 2 * minReward;
     case 'x5': return reward >= 5 * minReward;
+    case 'x10': return reward >= 10 * minReward;
     case 'rate': {
       if (s.run.playSeconds % 10 !== 0) return false;
       const rate = reward / (s.run.playSeconds / 60);
@@ -112,7 +121,7 @@ export function shouldPrestige(s: GameState, policy: PrestigePolicyId, tracker: 
 }
 
 export function simulateCampaign(opts: {
-  purchase: Strategy; skill: SkillPolicyId; prestige: PrestigePolicyId; hours?: number; maxPrestiges?: number;
+  purchase: Strategy; skill: SkillPolicyId; prestige: PrestigePolicyId; hours?: number; maxPrestiges?: number; spend?: SpendMode;
 }): Campaign {
   const total = (opts.hours ?? 24) * 3600;
   const s = newState(0);
@@ -137,12 +146,12 @@ export function simulateCampaign(opts: {
       const duration = s.run.playSeconds;
       const r = performPrestige(s, t * 1000);
       if (!r) continue;
-      spendCores(s, opts.skill);
+      spendCores(s, opts.skill, opts.spend ?? 'aggressive');
       const log: RunLog = {
         n: r.prestigeNumber, durationSeconds: duration, runEarnings: r.runEarnings, cores: r.cores,
         coresPerMinute: r.cores / (duration / 60), incomeAtEnd: endIncome, startIncome,
         lifetimeBonus: coreIncomeMultiplier(s.meta), ranks: totalRanksPurchased(s.meta),
-        lifetimeCores: s.meta.lifetimeCoresEarned, spent: totalSpent(s.meta), threshold: r.record.threshold,
+        lifetimeCores: s.meta.lifetimeCoresEarned, available: s.meta.cores, highestTier: r.record.highestTier, offlinePotential: offlinePotential(s), spent: totalSpent(s.meta), threshold: r.record.threshold,
       };
       runs.push(log);
       opts.purchase.reset?.();
