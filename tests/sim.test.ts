@@ -3,6 +3,9 @@ import { STRATEGIES, incomeRate, simulate } from '../src/sim/simulator';
 import { hitsPerSecond, slotShare } from '../src/sim/hitmodel';
 import { newState } from '../src/core/state';
 import { CONFIG } from '../src/core/config';
+import { expectedCritFactor, hitValue } from '../src/core/economy';
+import type { GameState } from '../src/core/state';
+const hitValueExpected = (s: GameState) => hitValue(s, 1, 1, false) * expectedCritFactor(s);
 
 describe('hit model', () => {
   it('is monotonic-ish in balls and pads and interpolates', () => {
@@ -34,12 +37,33 @@ describe('economy simulator', () => {
       expect(r.final.earned).toBeGreaterThan(0);
     });
   }
-  it('early pacing targets: first upgrade and first ball arrive quickly', () => {
-    const bal = simulate(STRATEGIES.find((s) => s.id === 'balanced')!, 600);
-    expect(bal.milestones.firstUpgrade).toBeLessThanOrEqual(30);
-    expect(bal.milestones.firstBall).toBeGreaterThanOrEqual(10);
-    expect(bal.milestones.firstBall).toBeLessThanOrEqual(45);
-    expect(bal.milestones.firstPad).toBeLessThanOrEqual(180);
+  const balanced = () => STRATEGIES.find((s) => s.id === 'balanced')!;
+  it('fresh-save pacing stays near the v0.1.2 targets (balanced player)', () => {
+    const r = simulate(balanced(), 7200);
+    const m = r.milestones;
+    expect(m.firstBall).toBeGreaterThanOrEqual(30); expect(m.firstBall).toBeLessThanOrEqual(75);
+    expect(m.firstPad).toBeGreaterThanOrEqual(120); expect(m.firstPad).toBeLessThanOrEqual(300);
+    expect(m.firstMerge).toBeGreaterThanOrEqual(180); expect(m.firstMerge).toBeLessThanOrEqual(720);
+    expect(m.balls20).toBeGreaterThanOrEqual(15 * 60); expect(m.balls20).toBeLessThanOrEqual(45 * 60);
+    expect(m.tier4).toBeGreaterThanOrEqual(15 * 60);
+    expect(m.tier5).toBeGreaterThanOrEqual(30 * 60);
+    const at25 = r.samples.find((x) => x.t === 25 * 60)!;
+    expect(at25.earned).toBeGreaterThan(5e3); expect(at25.earned).toBeLessThan(1.5e5);
+    expect(at25.income).toBeGreaterThan(15); expect(at25.income).toBeLessThan(300);
+    expect(at25.pads).toBeGreaterThanOrEqual(3); expect(at25.pads).toBeLessThanOrEqual(6);
+    expect(at25.merges).toBeGreaterThanOrEqual(3); expect(at25.merges).toBeLessThanOrEqual(15);
+  });
+  it('no single strategy runs away: 2h earnings of every strategy within 4x of each other', () => {
+    const ids = ['merge', 'balls', 'pads', 'padlevels', 'balanced'];
+    const e = ids.map((id) => simulate(STRATEGIES.find((s) => s.id === id)!, 7200).final.earned);
+    expect(Math.max(...e) / Math.min(...e)).toBeLessThan(4);
+  });
+  it('is deterministic and its income model matches the per-hit formula', () => {
+    const a = simulate(balanced(), 1800), b = simulate(balanced(), 1800);
+    expect(a.final).toEqual(b.final);
+    expect(a.samples.at(-1)!.earned).toBe(b.samples.at(-1)!.earned);
+    const s = newState(0);
+    expect(incomeRate(s)).toBeCloseTo(hitsPerSecond(1, 1) * hitValueExpected(s), 9);
   });
   it('all upgrade categories get purchased by a balanced player (none is irrelevant)', () => {
     const s = newState(0);

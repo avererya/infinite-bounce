@@ -37,6 +37,8 @@ export interface GameState {
   balls: BallData[];
   nextBallId: number;
   ballsPurchased: number;
+  /** successful merges this run; drives cumulative merge pricing. Resets on prestige (lifetime.merges does not). */
+  runMergeCount: number;
   /** level per ACTIVE pad; index = slot index. length = active pad count */
   padLevels: number[];
   upgrades: Record<UpgradeId, number>;
@@ -72,6 +74,7 @@ export function newState(now = Date.now()): GameState {
     balls,
     nextBallId: CONFIG.balls.startingBalls + 1,
     ballsPurchased: 0,
+    runMergeCount: 0,
     padLevels: new Array(CONFIG.pads.startingPads).fill(1),
     upgrades,
     lifetime: emptyStats(),

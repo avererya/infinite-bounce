@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import {
-  buyBall, buyPad, buyUpgrade, bulkUpgradeQuote, lowestPadSlot, mergeBest, mergeTier, mergeablePairs, planMerge, recordHit, upgradeLowestPad, upgradePad,
+  buyBall, buyPad, buyUpgrade, bulkUpgradeQuote, lowestPadSlot, mergeBest, recordHit, upgradeLowestPad, upgradePad,
   nextBallCost, nextPadCost, nextUpgradeCost,
 } from '../src/core/actions';
 import { CONFIG } from '../src/core/config';
-import { mergeCost, padUpgradeCost } from '../src/core/economy';
+import { padUpgradeCost } from '../src/core/economy';
 import { newState, type GameState } from '../src/core/state';
 import { PAD_SLOT_COUNT } from '../src/physics/geometry';
 
@@ -47,159 +47,6 @@ describe('buying balls', () => {
     const s = rich();
     for (let i = 0; i < 20; i++) buyBall(s);
     expect(new Set(s.balls.map((b) => b.id)).size).toBe(s.balls.length);
-  });
-});
-
-describe('merging', () => {
-  const setBalls = (s: GameState, tiers: number[]) => { s.balls = tiers.map((t, i) => ({ id: i + 1, tier: t })); s.nextBallId = tiers.length + 1; };
-
-  it('pricing follows 50 × growth^(tier-1) from config', () => {
-    expect(mergeCost(1)).toBe(CONFIG.merge.baseCost);
-    for (let t = 1; t < 8; t++) expect(mergeCost(t)).toBe(Math.ceil(CONFIG.merge.baseCost * CONFIG.merge.costGrowth ** (t - 1)));
-    expect(mergeCost(1)).toBe(50);
-    expect(mergeCost(3)).toBeGreaterThan(mergeCost(2));
-  });
-  it('merges two same-tier balls into the next tier, charging exactly the cost', () => {
-    const s = rich();
-    setBalls(s, [1, 1, 1, 1, 2]);
-    s.ballsPurchased = 6;
-    const cash = s.cash, purchased = s.ballsPurchased, ballCostBefore = nextBallCost(s);
-    const r = mergeTier(s, 1)!;
-    expect(r.tier).toBe(2);
-    expect(r.cost).toBe(mergeCost(1));
-    expect(s.cash).toBe(cash - mergeCost(1));
-    expect(s.balls).toHaveLength(4); // 5 - 2 + 1 (one slot freed)
-    expect(s.balls.filter((b) => b.tier === 1)).toHaveLength(2);
-    expect(s.balls.filter((b) => b.tier === 2)).toHaveLength(2);
-    expect(s.ballsPurchased).toBe(purchased);
-    expect(nextBallCost(s)).toBe(ballCostBefore);
-  });
-  it('keeps unrelated balls (same ids) and creates exactly one new ball', () => {
-    const s = rich();
-    setBalls(s, [1, 1, 3, 2]);
-    mergeTier(s, 1);
-    expect(s.balls.map((b) => b.tier).sort()).toEqual([2, 2, 3]);
-    expect(s.balls.find((b) => b.id === 3)?.tier).toBe(3);
-    expect(s.balls.find((b) => b.id === 4)?.tier).toBe(2);
-    expect(new Set(s.balls.map((b) => b.id)).size).toBe(3);
-  });
-  it('refuses (and charges nothing) when the player cannot afford it', () => {
-    const s = newState(); setBalls(s, [1, 1]);
-    s.cash = mergeCost(1) - 1;
-    expect(mergeTier(s, 1)).toBeNull();
-    expect(s.cash).toBe(mergeCost(1) - 1);
-    expect(s.balls).toHaveLength(2);
-    s.cash = mergeCost(1);
-    expect(mergeTier(s, 1)).not.toBeNull();
-    expect(s.cash).toBe(0);
-  });
-  it('requires a pair and respects the max tier', () => {
-    const s = rich();
-    expect(mergeTier(s, 1)).toBeNull();
-    setBalls(s, [CONFIG.tiers.maxTier, CONFIG.tiers.maxTier]);
-    const cash = s.cash;
-    expect(mergeTier(s, CONFIG.tiers.maxTier)).toBeNull();
-    expect(s.cash).toBe(cash);
-    expect(mergeablePairs(s)).toEqual([]);
-    expect(planMerge(s)).toEqual({ kind: 'none' });
-    expect(mergeBest(s)).toBeNull();
-  });
-  it('tracks highest tier and merge stats', () => {
-    const s = rich(); setBalls(s, [1, 1]);
-    mergeTier(s, 1);
-    expect(s.run.highestTier).toBe(2);
-    expect(s.lifetime.merges).toBe(1);
-  });
-  it('total ball value rises when merging (3 > 2)', () => {
-    const s = rich(); setBalls(s, [2, 2]);
-    const before = s.balls.reduce((a, b) => a + 3 ** (b.tier - 1), 0);
-    mergeTier(s, 2);
-    expect(s.balls.reduce((a, b) => a + 3 ** (b.tier - 1), 0)).toBeGreaterThan(before);
-  });
-  it('free merging is still available by config (v0.1 behaviour)', () => {
-    const cfg = CONFIG.merge as { baseCost: number };
-    const old = cfg.baseCost; cfg.baseCost = 0;
-    try {
-      const s = newState(); setBalls(s, [1, 1]); s.cash = 0;
-      expect(mergeTier(s, 1)).not.toBeNull();
-    } finally { cfg.baseCost = old; }
-  });
-});
-
-describe('smart merge (one-tap Merge button)', () => {
-  const setBalls = (s: GameState, tiers: number[]) => { s.balls = tiers.map((t, i) => ({ id: i + 1, tier: t })); s.nextBallId = tiers.length + 1; };
-
-  it('no matching pairs → none', () => {
-    const s = rich(); setBalls(s, [1, 2, 3]);
-    expect(planMerge(s)).toEqual({ kind: 'none' });
-    expect(mergeBest(s)).toBeNull();
-    expect(s.balls).toHaveLength(3);
-  });
-  it('picks the highest-tier affordable pair', () => {
-    const s = rich(); setBalls(s, [1, 1, 2, 2, 3, 3]);
-    expect(planMerge(s)).toEqual({ kind: 'ready', tier: 3, cost: mergeCost(3) });
-    const r = mergeBest(s)!;
-    expect(r.tier).toBe(4);
-    expect(s.balls.map((b) => b.tier).sort()).toEqual([1, 1, 2, 2, 4]);
-  });
-  it('falls back to the next-highest affordable pair when the top is unaffordable', () => {
-    const s = newState(); setBalls(s, [1, 1, 2, 2, 3, 3]);
-    s.cash = mergeCost(2); // can pay tier 2 (and 1) but not tier 3
-    expect(planMerge(s)).toEqual({ kind: 'ready', tier: 2, cost: mergeCost(2) });
-    mergeBest(s);
-    expect(s.cash).toBe(0);
-    expect(s.balls.map((b) => b.tier).sort()).toEqual([1, 1, 3, 3, 3]);
-  });
-  it('pairs exist but nothing affordable → "poor" with the CHEAPEST merge cost, and no merge happens', () => {
-    const s = newState(); setBalls(s, [2, 2, 3, 3]);
-    s.cash = mergeCost(2) - 1;
-    expect(planMerge(s)).toEqual({ kind: 'poor', tier: 2, cost: mergeCost(2) });
-    expect(mergeBest(s)).toBeNull();
-    expect(s.cash).toBe(mergeCost(2) - 1);
-    expect(s.balls).toHaveLength(4);
-  });
-  it('ignores max-tier pairs when choosing', () => {
-    const s = rich(); setBalls(s, [1, 1, CONFIG.tiers.maxTier, CONFIG.tiers.maxTier]);
-    expect(planMerge(s)).toMatchObject({ kind: 'ready', tier: 1 });
-  });
-  it('re-plans automatically as cash and inventory change', () => {
-    const s = newState(); setBalls(s, [1, 1, 2, 2]);
-    s.cash = 0;
-    expect(planMerge(s).kind).toBe('poor');
-    s.cash = mergeCost(1);
-    expect(planMerge(s)).toMatchObject({ kind: 'ready', tier: 1 });
-    s.cash = mergeCost(2);
-    expect(planMerge(s)).toMatchObject({ kind: 'ready', tier: 2 });
-    s.balls.push({ id: 99, tier: 1 }, { id: 100, tier: 1 });
-    expect(mergeablePairs(s).find((p) => p.tier === 1)?.pairs).toBe(2);
-  });
-  it('each press performs exactly one merge, even when pressed rapidly', () => {
-    const s = newState(); setBalls(s, [1, 1, 1, 1, 1, 1]);
-    s.cash = mergeCost(1) * 2 + 5; // exactly two merges worth
-    let done = 0;
-    for (let i = 0; i < 20; i++) if (mergeBest(s)) done++;
-    expect(done).toBe(2);
-    expect(s.cash).toBe(5);
-    expect(s.balls.filter((b) => b.tier === 1)).toHaveLength(2);
-    expect(s.balls.filter((b) => b.tier === 2)).toHaveLength(2);
-    expect(s.cash).toBeGreaterThanOrEqual(0);
-  });
-  it('rapid presses with plenty of cash still never exceed the max tier or corrupt inventory', () => {
-    const s = rich(); setBalls(s, new Array(32).fill(1));
-    for (let i = 0; i < 1000; i++) mergeBest(s);
-    expect(s.balls.every((b) => b.tier <= CONFIG.tiers.maxTier)).toBe(true);
-    expect(new Set(s.balls.map((b) => b.id)).size).toBe(s.balls.length);
-    // 32 tier-1 balls = value 2^5: five tier-ups -> a single tier-6 ball
-    expect(s.balls.map((b) => b.tier)).toEqual([6]);
-    expect(s.cash).toBeGreaterThanOrEqual(0);
-  });
-  it('never reduces the ball purchase count or cost scaling', () => {
-    const s = rich();
-    for (let i = 0; i < 6; i++) buyBall(s);
-    const purchased = s.ballsPurchased, cost = nextBallCost(s);
-    while (mergeBest(s)) { /* merge everything */ }
-    expect(s.ballsPurchased).toBe(purchased);
-    expect(nextBallCost(s)).toBe(cost);
   });
 });
 

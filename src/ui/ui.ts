@@ -2,7 +2,7 @@ import {
   bulkUpgradeQuote, lowestPadSlot, nextBallCost, nextPadCost, nextUpgradeCost, padsFull, planMerge, upgradeAtMax,
 } from '../core/actions';
 import { CONFIG, UPGRADE_IDS, tierDef, type UpgradeId } from '../core/config';
-import { ballCapacity, padMultiplier, padUpgradeCost, upgradeEffectValue } from '../core/economy';
+import { ballCapacity, nextMergeCost, padMultiplier, padUpgradeCost, upgradeEffectValue } from '../core/economy';
 import { formatDuration, formatMoney, formatNumber } from '../core/format';
 import type { OfflineReport } from '../core/offline';
 import { representativeRate } from '../core/rate';
@@ -195,7 +195,7 @@ export class UI {
 
   private refreshStats() {
     const s = this.game.state;
-    $('stats-body').innerHTML = `<div class="grp">Current run</div>${this.statRows(s.run)}<div class="grp">Lifetime</div>${this.statRows(s.lifetime)}
+    $('stats-body').innerHTML = `<div class="grp">Current run</div>${this.statRows(s.run)}<div class="row"><span>Next merge cost</span><b>${formatMoney(nextMergeCost(s))}</b></div><div class="grp">Lifetime</div>${this.statRows(s.lifetime)}
       <div class="grp">Income</div>
       <div class="row"><span>Cash / second (10s avg)</span><b>${formatMoney(this.game.rate.perSecond)}</b></div>
       <div class="row"><span>Saved offline rate</span><b>${formatMoney(representativeRate(s.rate))}/s</b></div>
@@ -324,7 +324,7 @@ export class UI {
     }
     const from = tierDef(plan.tier), to = tierDef(plan.tier + 1);
     title.textContent = `Merge T${plan.tier}→T${plan.tier + 1}`;
-    b.title = `${from.name} + ${from.name} → ${to.name}`;
+    b.title = `${from.name} + ${from.name} → ${to.name} · merge #${s.runMergeCount + 1} this run · every merge costs the same at a given time; each one raises the next cost ×${CONFIG.merge.costGrowth}`;
     b.style.setProperty('--tier', to.glow);
     this.setAct('btn-merge', formatMoney(plan.cost), plan.kind === 'ready', true);
   }

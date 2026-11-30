@@ -30,7 +30,7 @@ const NAMED_TIERS: Array<Omit<TierDef, 'value'>> = [
 export const CONFIG = {
   /** app version (keep in sync with package.json and public/sw.js; a test enforces this) */
   appVersion: '0.1.1',
-  saveVersion: 1,
+  saveVersion: 2,
   saveKey: 'infinite-bounce:save',
   backupKey: 'infinite-bounce:save.bak',
 
@@ -45,27 +45,32 @@ export const CONFIG = {
   balls: {
     startingBalls: 1,
     capacity: 50,
-    baseCost: 8,
+    baseCost: 25,
     /** cost = baseCost * costGrowth^(ballsPurchasedThisRun) */
-    costGrowth: 1.4,
+    costGrowth: 1.22,
     radius: 8,
   },
 
   merge: {
-    /** cash cost to merge two balls of tier T into one of tier T+1: baseCost * costGrowth^(T-1). Set baseCost 0 for free merging (v0.1 behaviour). */
-    baseCost: 50,
-    costGrowth: 8,
+    /**
+     * Cumulative merge pricing (v0.1.2): the cost of the NEXT merge depends only on how many merges
+     * have succeeded this run, never on the tier being merged:
+     *   mergeCost = ceil(baseCost × costGrowth^runMergeCount × permanentMergeDiscountMultiplier)
+     * Set baseCost 0 for free merging. Chosen by simulation (docs/ECONOMY.md): base $250, +35 % per merge.
+     */
+    baseCost: 250,
+    costGrowth: 1.35,
   },
 
   pads: {
     /** maximum number of pad slots (defined by geometry, see physics/geometry.ts) */
     startingPads: 1,
     /** cost of the n-th additional pad = baseCost * costGrowth^(n-1) */
-    baseCost: 250,
-    costGrowth: 4,
+    baseCost: 150,
+    costGrowth: 5.5,
     /** upgrade cost from level L to L+1 = upgradeBaseCost * upgradeGrowth^(L-1) */
-    upgradeBaseCost: 200,
-    upgradeGrowth: 8,
+    upgradeBaseCost: 1500,
+    upgradeGrowth: 25,
     /** multiplier at level L = 2^(L-1); explicit table is overridable */
     multiplierBase: 2,
   },
@@ -80,32 +85,32 @@ export const CONFIG = {
     ballValue: {
       name: 'Ball Value',
       desc: 'Increases income from every ball.',
-      baseCost: 3, costGrowth: 1.9, maxLevel: Infinity,
+      baseCost: 300, costGrowth: 6.5, maxLevel: Infinity,
       /** effect(level) = 1 + perLevel * level */
       perLevel: 0.3,
     },
     padEfficiency: {
       name: 'Pad Efficiency',
       desc: 'Increases income from all active pads.',
-      baseCost: 40, costGrowth: 2, maxLevel: Infinity,
+      baseCost: 600, costGrowth: 7.5, maxLevel: Infinity,
       perLevel: 0.25,
     },
     bouncePower: {
       name: 'Bounce Power',
       desc: 'Energized pad bounces kick harder (safe limits apply).',
-      baseCost: 100, costGrowth: 2, maxLevel: 20,
+      baseCost: 90, costGrowth: 4.5, maxLevel: 20,
       perLevel: 0.05,
     },
     critChance: {
       name: 'Critical Chance',
       desc: 'Chance that a hit pays out a critical multiplier.',
-      baseCost: 150, costGrowth: 2.2, maxLevel: 35,
+      baseCost: 300, costGrowth: 3.5, maxLevel: 35,
       perLevel: 0.02,
     },
     critMultiplier: {
       name: 'Critical Multiplier',
       desc: 'Increases the payout of critical hits.',
-      baseCost: 250, costGrowth: 2.2, maxLevel: Infinity,
+      baseCost: 600, costGrowth: 4, maxLevel: Infinity,
       perLevel: 0.2,
     },
   },

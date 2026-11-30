@@ -11,10 +11,12 @@ export interface Modifiers {
   offlineEfficiencyBonus: number;
   offlineHoursBonus: number;
   ballCapacityBonus: number;
+  /** permanent merge discount (e.g. a skill-tree node); 1 = no discount, 0.9 = 10 % off */
+  mergeCostMultiplier: number;
 }
 
 export function getModifiers(_s: GameState): Modifiers {
-  return { permanentIncome: 1, activeBoost: 1, offlineEfficiencyBonus: 0, offlineHoursBonus: 0, ballCapacityBonus: 0 };
+  return { permanentIncome: 1, activeBoost: 1, offlineEfficiencyBonus: 0, offlineHoursBonus: 0, ballCapacityBonus: 0, mergeCostMultiplier: 1 };
 }
 
 export function ballCapacity(s: GameState): number {
@@ -36,9 +38,19 @@ export function padUpgradeCost(level: number): number {
   return Math.ceil(CONFIG.pads.upgradeBaseCost * Math.pow(CONFIG.pads.upgradeGrowth, level - 1));
 }
 
-/** cost to merge two tier-`tier` balls into one tier+1 ball */
-export function mergeCost(tier: number): number {
-  return Math.ceil(CONFIG.merge.baseCost * Math.pow(CONFIG.merge.costGrowth, tier - 1));
+/**
+ * Cost of a merge after `runMergeCount` successful merges this run, for ANY tier:
+ * ceil(baseCost × costGrowth^runMergeCount × discount). Overflows to Infinity (never affordable) for absurd counts.
+ */
+export function mergeCost(runMergeCount: number, discount = 1): number {
+  const n = Math.max(0, Math.floor(runMergeCount));
+  const d = Number.isFinite(discount) && discount > 0 ? discount : 1;
+  return Math.ceil(CONFIG.merge.baseCost * Math.pow(CONFIG.merge.costGrowth, n) * d);
+}
+
+/** what the next merge costs in this state (current-run counter + permanent discount) */
+export function nextMergeCost(s: GameState): number {
+  return mergeCost(s.runMergeCount, getModifiers(s).mergeCostMultiplier);
 }
 
 export function padMultiplier(level: number): number {
