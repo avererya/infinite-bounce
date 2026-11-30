@@ -6,7 +6,7 @@ import {
 import { CONFIG } from '../src/core/config';
 import { padUpgradeCost } from '../src/core/economy';
 import { newState, type GameState } from '../src/core/state';
-import { PAD_SLOT_COUNT } from '../src/physics/geometry';
+import { getChamber } from '../src/physics/chambers';
 
 const rich = (): GameState => { const s = newState(); s.cash = 1e15; return s; };
 
@@ -62,7 +62,7 @@ describe('pads', () => {
   it('stops when every slot is occupied', () => {
     const s = rich();
     while (buyPad(s) !== null) { /* fill */ }
-    expect(s.padLevels).toHaveLength(PAD_SLOT_COUNT);
+    expect(s.padLevels).toHaveLength(getChamber(s.chamber).capacity);
     expect(buyPad(s)).toBeNull();
   });
   it('upgrade-lowest picks the lowest level, ties by slot order', () => {

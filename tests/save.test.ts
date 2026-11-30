@@ -6,6 +6,7 @@ import {
   SaveError, deserialize, exportString, importString, loadGame, sanitizeState, saveGame, serialize, wipeSave, type StorageLike,
 } from '../src/core/save';
 import { newState } from '../src/core/state';
+import { getChamber } from '../src/physics/chambers';
 
 function memStorage(): StorageLike & { data: Map<string, string> } {
   const data = new Map<string, string>();
@@ -94,7 +95,7 @@ describe('validation', () => {
     expect(st.cash).toBe(0);
     expect(st.balls.every((b) => b.tier >= 1 && b.tier <= CONFIG.tiers.maxTier)).toBe(true);
     expect(new Set(st.balls.map((b) => b.id)).size).toBe(st.balls.length);
-    expect(st.padLevels.length).toBeLessThanOrEqual(11);
+    expect(st.padLevels.length).toBeLessThanOrEqual(getChamber(st.chamber).capacity);
     expect(st.padLevels.every((l) => l >= 1)).toBe(true);
     expect(st.upgrades.ballValue).toBe(0);
     expect(st.upgrades.bouncePower).toBe(CONFIG.upgrades.bouncePower.maxLevel);
@@ -212,8 +213,8 @@ describe('v0.1 save compatibility', () => {
     expect(s.lifetime.cashEarned).toBe(99999);
     expect(s.lifetime.merges).toBe(6);
   });
-  it('saves written now round-trip at save version 5', () => {
-    expect(CONFIG.saveVersion).toBe(5);
+  it('saves written now round-trip at save version 6', () => {
+    expect(CONFIG.saveVersion).toBe(6);
     const s = deserialize(v01);
     const again = deserialize(serialize(s));
     expect(again.balls).toEqual(s.balls);

@@ -1,7 +1,7 @@
 import Matter from 'matter-js';
 import { CONFIG } from '../core/config';
 import type { BallData } from '../core/state';
-import { CHAMBER_POINTS, PAD_SLOTS, PAD_THICKNESS, WALL_THICKNESS, WORLD_H, WORLD_W, edgeInfo } from './geometry';
+import { DEFAULT_CHAMBER, PAD_THICKNESS, WALL_THICKNESS, WORLD_H, WORLD_W, edgeOf, getChamber, type Chamber } from './chambers';
 import type { Rng } from './rng';
 
 const { Engine, Bodies, Body, Composite, Events } = Matter;
@@ -27,6 +27,8 @@ export interface PadHit { ballId: number; tier: number; slot: number; x: number;
 
 export interface WorldOptions {
   rng: Rng;
+  /** chamber geometry (default: The Box) */
+  chamber?: Chamber;
   recordTrails?: boolean;
   onPadHit?: (hit: PadHit) => void;
   onRecycle?: (ballId: number, reason: 'stuck' | 'low-energy' | 'escaped') => void;
@@ -52,10 +54,12 @@ export class PhysicsWorld {
   private pending: Array<{ ball: PhysBall; slot: number }> = [];
   private rng: Rng;
   private opts: WorldOptions;
+  readonly chamber: Chamber;
 
   constructor(opts: WorldOptions) {
     this.opts = opts;
     this.rng = opts.rng;
+    this.chamber = opts.chamber ?? getChamber(DEFAULT_CHAMBER);
     this.engine = Engine.create({ enableSleeping: false });
     this.engine.gravity.x = 0;
     this.engine.gravity.y = 1;
@@ -71,8 +75,8 @@ export class PhysicsWorld {
 
   private buildWalls() {
     const walls: Matter.Body[] = [];
-    for (let i = 0; i < CHAMBER_POINTS.length; i++) {
-      const e = edgeInfo(i);
+    for (let i = 0; i < this.chamber.points.length; i++) {
+      const e = edgeOf(this.chamber.points, i);
       const mx = (e.a.x + e.b.x) / 2 - e.nx * (WALL_THICKNESS / 2);
       const my = (e.a.y + e.b.y) / 2 - e.ny * (WALL_THICKNESS / 2);
       const w = Bodies.rectangle(mx, my, e.len + WALL_THICKNESS, WALL_THICKNESS, {
@@ -86,7 +90,7 @@ export class PhysicsWorld {
   }
 
   private buildPads() {
-    this.padBodies = PAD_SLOTS.map((s) => {
+    this.padBodies = this.chamber.slots.map((s) => {
       const b = Bodies.rectangle(s.cx, s.cy, s.length, PAD_THICKNESS, {
         isStatic: true, angle: s.angle, restitution: P.padRestitution, friction: 0, label: 'pad',
         chamfer: { radius: 2 },
@@ -99,8 +103,8 @@ export class PhysicsWorld {
 
   // ----- pads -----
   setPadCount(n: number) {
-    n = Math.max(0, Math.min(PAD_SLOTS.length, n));
-    for (let i = 0; i < PAD_SLOTS.length; i++) {
+    n = Math.max(0, Math.min(this.chamber.slots.length, n));
+    for (let i = 0; i < this.chamber.slots.length; i++) {
       const has = Composite.get(this.engine.world, this.padBodies[i].id, 'body') != null;
       if (i < n && !has) Composite.add(this.engine.world, this.padBodies[i]);
       else if (i >= n && has) Composite.remove(this.engine.world, this.padBodies[i]);
@@ -112,15 +116,15 @@ export class PhysicsWorld {
   // ----- balls -----
   spawnBall(id: number, tier: number, at?: { x: number; y: number; vx: number; vy: number }): PhysBall {
     const r = this.rng;
-    const x = at?.x ?? P.dispenserX + (r() - 0.5) * 24;
-    const y = at?.y ?? P.dispenserY;
+    const x = at?.x ?? this.chamber.dispenser.x + (r() - 0.5) * 24;
+    const y = at?.y ?? this.chamber.dispenser.y;
     const body = Bodies.circle(x, y, CONFIG.balls.radius, {
       restitution: P.ballRestitution + (r() - 0.5) * 0.06, // controlled variation
       friction: 0, frictionStatic: 0, frictionAir: P.ballFrictionAir, density: P.ballDensity,
       slop: 0.02, label: 'ball',
     }) as Tagged;
     body.ibKind = 'ball'; body.ibId = id;
-    const vx = at?.vx ?? (r() - 0.5) * 160;
+    const vx = at?.vx ?? (r() - 0.5) * P.dispenserVx;
     const vy = at?.vy ?? 60 + r() * 60;
     Body.setVelocity(body, { x: vx / V, y: vy / V });
     Composite.add(this.engine.world, body);
@@ -169,8 +173,8 @@ export class PhysicsWorld {
 
   recycle(ball: PhysBall, reason: 'stuck' | 'low-energy' | 'escaped') {
     const r = this.rng;
-    Body.setPosition(ball.body, { x: P.dispenserX + (r() - 0.5) * 30, y: P.dispenserY });
-    Body.setVelocity(ball.body, { x: ((r() - 0.5) * 220) / V, y: (80 + r() * 80) / V });
+    Body.setPosition(ball.body, { x: this.chamber.dispenser.x + (r() - 0.5) * 30, y: this.chamber.dispenser.y });
+    Body.setVelocity(ball.body, { x: ((r() - 0.5) * P.recycleVx) / V, y: (80 + r() * 80) / V });
     Body.setAngularVelocity(ball.body, 0);
     ball.slowTime = 0; ball.lowTime = 0; ball.trailCount = 0;
     ball.recycles++; this.totalRecycles++;
@@ -193,7 +197,7 @@ export class PhysicsWorld {
       const ball = this.balls.get(ballBody.ibId!);
       if (!ball) continue;
       const slot = pad.ibId!;
-      const s = PAD_SLOTS[slot];
+      const s = this.chamber.slots[slot];
       // approach speed INTO the pad (pre-solve velocity); resting contact is ~0
       const approach = -(ballBody.velocity.x * s.nx + ballBody.velocity.y * s.ny) * V;
       if (approach < P.minHitSpeed) continue;
@@ -236,7 +240,7 @@ export class PhysicsWorld {
     if (this.pending.length === 0) return;
     const power = Math.min(P.maxBouncePower, this.bouncePower);
     for (const { ball, slot } of this.pending) {
-      const s = PAD_SLOTS[slot];
+      const s = this.chamber.slots[slot];
       const j = (this.rng() - 0.5) * 2 * P.padKickJitter;
       const c = Math.cos(j), sn = Math.sin(j);
       const nx = s.nx * c - s.ny * sn, ny = s.nx * sn + s.ny * c;

@@ -17,15 +17,15 @@ const n = (v: number) => formatNumber(v);
 const out: string[] = [];
 const log = (l = '') => { out.push(l); console.log(l); };
 log(`## Scenario — ${cfg.label}\n`);
-log(`Real offline rules while away (cap, efficiency, Idle Mastery, saved rate ≈ income at the end of the session, no offline purchases or Rebirth). Threshold ${n(PRESTIGE.threshold)} × ${PRESTIGE.thresholdGrowth}^n, balanced skills and buyer. "Tree %" = Cores spent on the tree / full tree cost.\n`);
+log(`Real offline rules while away (cap, efficiency, Idle Mastery, saved rate ≈ income at the end of the session, no offline purchases or Rebirth). Threshold ${n(PRESTIGE.threshold)} × ${PRESTIGE.thresholdGrowth}^n, balanced skills and buyer, chamber = the best unlocked one at every Rebirth (hit-rate heuristic). Fresh save starts in The Box. "Tree %" = Cores spent on the tree / full tree cost.\n`);
 for (const p0 of CASUAL_PROFILES) {
   const p = { ...p0, prestige: cfg.prestige as 'x2' | 'x5', spend: cfg.spend as 'aggressive' | 'balanced' };
   const r = simulateCasual(p, days);
   log(`### ${p.label}\n`);
-  log('| day | Rebirths | lifetime Cores | available Cores | passive × | ranks | tree % | active min/run | offline share of cash | Income | Head Start | Engineering | Idle |\n|---|---|---|---|---|---|---|---|---|---|---|---|---|');
+  log('| day | Rebirths | chamber | lifetime Cores | available Cores | passive × | ranks | Starting Tier | tree % | active min/run | offline share of cash | Income | Head Start | Engineering | Idle |\n|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|');
   for (const s of r.snaps) {
     const b = (k: Branch) => n(s.spentByBranch[k] ?? 0);
-    log(`| ${s.day} | ${s.prestiges} | ${n(s.lifetimeCores)} | ${n(s.available)} | ×${n(s.startIncome)} | ${s.ranks} | ${s.treePct.toFixed(1)}% | ${s.avgRunMinutes.toFixed(1)} | ${(100 * s.offlineShare).toFixed(0)}% | ${b('income')} | ${b('headstart')} | ${b('engineering')} | ${b('idle')} |`);
+    log(`| ${s.day} | ${s.prestiges} | ${s.chamber} | ${n(s.lifetimeCores)} | ${n(s.available)} | ×${n(s.startIncome)} | ${s.ranks} | ${s.tierRank}/12 | ${s.treePct.toFixed(1)}% | ${s.avgRunMinutes.toFixed(1)} | ${(100 * s.offlineShare).toFixed(0)}% | ${b('income')} | ${b('headstart')} | ${b('engineering')} | ${b('idle')} |`);
   }
   log('');
 }

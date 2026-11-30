@@ -144,3 +144,21 @@ textarea { width: 100%; min-height: 96px; background: #0a0d12; color: var(--text
 .rebirth-reward { animation: pop .5s ease-out; }
 @media (prefers-reduced-motion: reduce) { .rebirth-burst i, .rebirth-reward { animation: none; } }
 @media (max-width: 360px) { #nav button span { font-size: 10px; } }
+
+/* v0.3: chambers + collection */
+.chamber-name { position: absolute; top: 6px; left: 8px; font-size: 11px; font-weight: 700; letter-spacing: .04em; color: var(--dim); background: rgba(8,11,16,.55); padding: 2px 8px; border-radius: 8px; pointer-events: none; z-index: 2; }
+#chamber { position: relative; }
+.ch-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.ch-card { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 8px 6px; display: flex; flex-direction: column; align-items: center; gap: 4px; min-height: 148px; text-align: center; color: inherit; font: inherit; cursor: pointer; position: relative; }
+.ch-card.sel { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent) inset; }
+.ch-card.locked { opacity: .55; cursor: default; }
+.ch-card .ch-n { font-size: 12px; font-weight: 700; line-height: 1.15; }
+.ch-card .ch-s { font-size: 11px; color: var(--dim); line-height: 1.2; }
+.ch-card .ch-new { position: absolute; top: 4px; right: 4px; font-size: 9px; font-weight: 800; background: var(--good); color: #04120a; border-radius: 6px; padding: 1px 5px; }
+.ch-desc { font-size: 13px; color: var(--dim); padding: 6px 2px 0; min-height: 36px; }
+.col-grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; }
+.col-cell { background: #0f141b; border: 1px solid var(--line); border-radius: 10px; padding: 4px 2px 3px; display: flex; flex-direction: column; align-items: center; gap: 1px; color: inherit; font: inherit; min-height: 62px; cursor: pointer; }
+.col-cell canvas { width: 40px; height: 40px; }
+.col-cell .t { font-size: 10px; font-weight: 700; color: var(--dim); }
+.col-cell.new .t { color: var(--good); }
+.col-cell.unk canvas { opacity: .9; }

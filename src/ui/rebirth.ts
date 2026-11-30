@@ -3,6 +3,9 @@ import { formatDuration, formatMoney, formatNumber } from '../core/format';
 import { currentThreshold, nextCoreProgress, prestigeEligible, prestigeReward, startingLoadout, type PrestigeResult } from '../core/prestige';
 import { coreIncomeMultiplier, treeUnlocked } from '../core/skills';
 import type { Game } from '../game';
+import { CHAMBERS, getChamber } from '../physics/chambers';
+import { chamberUnlocked, newlyUnlockedByNextRebirth } from '../core/chamberlogic';
+import { chamberPreviewSvg } from './chamberview';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const pct = (m: number) => `+${formatNumber((m - 1) * 100)}%`;
@@ -10,6 +13,9 @@ const pct = (m: number) => `+${formatNumber((m - 1) * 100)}%`;
 /** The Rebirth (prestige) screen. Skeleton is built once; numbers are updated in place so taps are never lost. */
 export class RebirthView {
   private built = false;
+  /** chamber chosen for the NEXT run (applied only when the Rebirth is confirmed) */
+  private selected = '';
+  private chKey = '';
   constructor(private game: Game, private openTree: () => void, private confirm: (html: string, bind: (root: HTMLElement) => void) => void, private closeModal: () => void) {}
 
   private build() {
@@ -38,6 +44,13 @@ export class RebirthView {
 
       <button class="btn primary rb-go" id="rb-go" disabled>Rebirth</button>
       <button class="btn rb-tree" id="rb-tree">Open Skill Tree</button>
+
+      <div class="card col" id="rb-chamber-card">
+        <div class="nm">Next chamber</div>
+        <div class="ds">Choose where your next run takes place. It is free, applies when you Rebirth, and cannot be changed mid-run. Chambers unlock permanently with completed Rebirths.</div>
+        <div class="ch-grid" id="rb-chambers"></div>
+        <div class="ch-desc" id="rb-ch-desc"></div>
+      </div>
 
       <div class="card col" id="rb-next-run">
         <div class="nm">Your next run starts with</div>
@@ -91,14 +104,46 @@ export class RebirthView {
       ($('rb-next-bar') as HTMLElement).style.width = `${(p.fraction * 100).toFixed(1)}%`;
       $('rb-next-txt').textContent = `${formatMoney(p.remaining)} more run earnings for Core #${formatNumber(p.next)}`;
     }
+    this.refreshChambers();
     $('rb-loadout').innerHTML = this.loadoutHtml();
     $('rb-footnote').textContent = m.prestiges > 0
       ? `Rebirths: ${m.prestiges} · Available Cores: ${formatNumber(m.cores)} · Passive bonus ${pct(coreIncomeMultiplier(m))}`
       : 'The skill tree unlocks after your first Rebirth.';
   }
 
+  /** the chamber that would be used if the player Rebirthed now */
+  private chosen(): string {
+    const s = this.game.state;
+    if (!this.selected || !chamberUnlocked(s.meta, this.selected, s.meta.prestiges + 1)) this.selected = s.chamber;
+    return this.selected;
+  }
+
+  private refreshChambers() {
+    const s = this.game.state, m = s.meta;
+    const chosen = this.chosen();
+    const key = `${m.prestiges}|${s.chamber}|${chosen}|${m.chamberAccess.join(',')}`;
+    const host = $('rb-chambers');
+    if (key !== this.chKey || !host.childElementCount) {
+      this.chKey = key;
+      const fresh = new Set(newlyUnlockedByNextRebirth(m).map((c) => c.id));
+      host.innerHTML = CHAMBERS.map((c) => {
+        const open = chamberUnlocked(m, c.id, m.prestiges + 1);
+        const state = c.id === chosen ? 'sel' : open ? '' : 'locked';
+        const sub = open ? `${c.capacity} pads${c.id === s.chamber ? ' · current' : ''}` : `Unlocks at ${c.unlock} Rebirths`;
+        return `<button class="ch-card ${state}" data-ch="${c.id}" ${open ? '' : 'aria-disabled="true"'} aria-label="${c.name}, ${sub}${c.id === chosen ? ', selected' : ''}">${fresh.has(c.id) ? '<span class="ch-new">NEW</span>' : ''}${chamberPreviewSvg(c, { locked: !open, width: 48 })}<span class="ch-n">${c.name}</span><span class="ch-s">${sub}</span></button>`;
+      }).join('');
+      host.querySelectorAll<HTMLButtonElement>('.ch-card').forEach((b) => b.addEventListener('click', () => {
+        const id = b.dataset.ch!;
+        if (!chamberUnlocked(this.game.state.meta, id, this.game.state.meta.prestiges + 1)) return;
+        this.selected = id; this.chKey = ''; this.refreshChambers(); $('rb-loadout').innerHTML = this.loadoutHtml();
+      }));
+    }
+    const c = getChamber(chosen);
+    $('rb-ch-desc').textContent = `${c.name}: ${c.description}`;
+  }
+
   private loadoutHtml(): string {
-    const lo = startingLoadout(this.game.state);
+    const lo = startingLoadout(this.game.state, this.chosen());
     const parts: string[] = [];
     parts.push(`${lo.ballCount} × ${tierDef(lo.ballTier).name} ball${lo.ballCount === 1 ? '' : 's'}`);
     parts.push(`${lo.padCount} pad${lo.padCount === 1 ? '' : 's'} at level ${lo.padLevel}`);
@@ -112,12 +157,13 @@ export class RebirthView {
     if (!prestigeEligible(s)) return;
     const reward = prestigeReward(s);
     const expected = s.meta.prestiges;
+    const chamber = this.chosen();
     this.confirm(`
       <h3>Rebirth?</h3>
       <p>You will receive <b style="color:var(--good)">${formatNumber(reward)} Core${reward === 1 ? '' : 's'}</b>.</p>
       <p><b>Resets:</b> your cash, balls, pads, pad levels, regular cash upgrades and run statistics.<br><b>Stays:</b> all Cores, skill-tree upgrades, lifetime statistics, Rebirth history and settings.</p>
       <p style="font-size:13px">Available Cores: ${formatNumber(s.meta.cores)} → <b>${formatNumber(s.meta.cores + reward)}</b> (passive bonus ${pct(coreIncomeMultiplier(s.meta))} → ${pct(coreIncomeMultiplier({ cores: s.meta.cores + reward }))}) · Next Rebirth needs <b>${formatMoney(prestigeThresholdFor(s.meta.prestiges + 1))}</b> run earnings (this one: ${formatMoney(currentThreshold(s))}).</p>
-      <p style="color:var(--dim);font-size:13px">Next run: ${this.loadoutHtml().replace(/<br>.*$/, '')}</p>
+      <p style="color:var(--dim);font-size:13px">Next run in <b>${getChamber(this.chosen()).name}</b>${this.chosen() === s.chamber ? '' : ' (chamber change)'}: ${this.loadoutHtml().replace(/<br>.*$/, '')}</p>
       <div class="btns"><button class="btn" id="rb-cancel" style="flex:1">Not yet</button><button class="btn primary" id="rb-confirm" style="flex:1">Rebirth now</button></div>`,
     (root) => {
       root.querySelector('#rb-cancel')!.addEventListener('click', () => this.closeModal());
@@ -125,7 +171,7 @@ export class RebirthView {
       btn.addEventListener('click', () => {
         btn.disabled = true; // rapid taps can't submit twice; the game also binds to the prestige count
         this.closeModal();
-        this.game.rebirth(expected);
+        this.game.rebirth(expected, chamber);
       });
     });
   }
@@ -143,6 +189,7 @@ export class RebirthView {
         <span>Permanent income bonus</span><span>${pct(r.incomeBonusBefore)} → ${pct(r.incomeBonusAfter)}</span>
         <span>Rebirth #</span><span>${r.prestigeNumber}</span>
         <span>Next requirement</span><span>${formatMoney(r.nextThreshold)}</span>
+        <span>New chamber</span><span>${getChamber(r.chamber).name}</span>
         <span>New run</span><span>${lo.ballCount} × ${tierDef(lo.ballTier).name}, ${lo.padCount} pad${lo.padCount === 1 ? '' : 's'}${lo.cash ? ', ' + formatMoney(lo.cash) : ''}</span>
       </div>
       ${r.prestigeNumber === 1 ? '<p class="note" style="padding:0 0 8px">The Skill Tree is now unlocked — spend your Cores on permanent upgrades.</p>' : ''}

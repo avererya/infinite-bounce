@@ -1,5 +1,5 @@
 import { CONFIG } from '../core/config';
-import { PAD_SLOT_COUNT } from '../physics/geometry';
+import { DEFAULT_CHAMBER, getChamber } from '../physics/chambers';
 import { mulberry32 } from '../physics/rng';
 import { PhysicsWorld } from '../physics/world';
 
@@ -27,13 +27,16 @@ export interface Measurement {
 }
 
 /** Run the real physics headlessly and measure qualifying pad hits. */
-export function measure(balls: number, pads: number, seconds = 60, seed = 1, warmup = 8, opts: { bouncePower?: number } = {}): Measurement {
-  pads = Math.min(PAD_SLOT_COUNT, Math.max(1, pads));
-  const counts = new Array(PAD_SLOT_COUNT).fill(0);
+export function measure(balls: number, pads: number, seconds = 60, seed = 1, warmup = 8, opts: { bouncePower?: number; chamber?: string } = {}): Measurement {
+  const chamber = getChamber(opts.chamber ?? DEFAULT_CHAMBER);
+  const SLOTS = chamber.capacity;
+  pads = Math.min(SLOTS, Math.max(1, pads));
+  const counts = new Array(SLOTS).fill(0);
   let counting = false;
   let escaped = 0;
   const world = new PhysicsWorld({
     rng: mulberry32(seed),
+    chamber,
     onPadHit: (h) => { if (counting) counts[h.slot]++; },
     onRecycle: (_id, why) => { if (why === 'escaped') escaped++; },
   });

@@ -22,7 +22,7 @@
       </div>
       <div class="hud-chips">
         <div class="chip"><span class="chip-k">Balls</span><span id="hud-balls">1/50</span></div>
-        <div class="chip"><span class="chip-k">Pads</span><span id="hud-pads">1/11</span></div>
+        <div class="chip"><span class="chip-k">Pads</span><span id="hud-pads">1/13</span></div>
         <div class="chip"><span class="chip-k">Best</span><span id="hud-tier">Standard</span></div>
         <div class="chip"><span class="chip-k">Run</span><span id="hud-run">$0</span></div>
       </div>
@@ -30,7 +30,7 @@
 
     <main id="screens">
       <section id="screen-machine" class="screen active">
-        <div id="chamber"><canvas id="game"></canvas><div id="fps" class="fps hidden"></div></div>
+        <div id="chamber"><canvas id="game"></canvas><div id="chamber-name" class="chamber-name"></div><div id="fps" class="fps hidden"></div></div>
         <div id="actions">
           <button id="btn-ball" class="act"><span class="act-t">Add Ball</span><span class="act-s" id="btn-ball-s"></span></button>
           <button id="btn-pad" class="act"><span class="act-t">Add Pad</span><span class="act-s" id="btn-pad-s"></span></button>
@@ -54,6 +54,7 @@
       </section>
       <section id="screen-rebirth" class="screen"><div class="panel-head"><h2>Rebirth</h2><span class="chip cores-chip"><span class="chip-k">Cores</span><span id="rb-cores">0</span></span></div><div id="rebirth-body" class="list"></div></section>
       <section id="screen-stats" class="screen"><div class="panel-head"><h2>Statistics</h2></div><div id="stats-body" class="list"></div></section>
+      <section id="screen-collection" class="screen"><div class="panel-head"><h2>Ball Collection</h2><span class="chip cores-chip"><span class="chip-k">Found</span><span id="col-count">0/25</span></span></div><div id="collection-body" class="list"></div></section>
       <section id="screen-settings" class="screen"><div class="panel-head"><h2>Settings</h2></div><div id="settings-body" class="list"></div></section>
     </main>
 

@@ -1,5 +1,5 @@
 import { CONFIG, PAD_LEVEL_COLORS, tierDef } from '../core/config';
-import { CHAMBER_POINTS, PAD_SLOTS, PAD_THICKNESS, WORLD_H, WORLD_W } from '../physics/geometry';
+import { DEFAULT_CHAMBER, PAD_THICKNESS, WORLD_H, WORLD_W, getChamber, type Chamber } from '../physics/chambers';
 import type { PhysicsWorld } from '../physics/world';
 
 interface FloatText { x: number; y: number; text: string; age: number; life: number; color: string; size: number; active: boolean }
@@ -15,7 +15,8 @@ export class Renderer {
   private scale = 1; private offX = 0; private offY = 0;
   private sprites = new Map<number, HTMLCanvasElement>();
   private floats: FloatText[] = [];
-  private flash: number[] = new Array(PAD_SLOTS.length).fill(0);
+  private chamber: Chamber = getChamber(DEFAULT_CHAMBER);
+  private flash: number[] = new Array(this.chamber.slots.length).fill(0);
   private time = 0;
   private bursts: Array<{ x: number; y: number; age: number; color: string; core: string }> = [];
   selectedSlot = -1;
@@ -26,6 +27,15 @@ export class Renderer {
     for (let i = 0; i < CONFIG.render.maxFloatingTexts; i++) {
       this.floats.push({ x: 0, y: 0, text: '', age: 0, life: 1, color: '#fff', size: 12, active: false });
     }
+  }
+
+  /** switch to another chamber's outline and pad sockets */
+  setChamber(c: Chamber) {
+    if (c === this.chamber) return;
+    this.chamber = c;
+    this.flash = new Array(c.slots.length).fill(0);
+    this.selectedSlot = -1;
+    this.bg = null;
   }
 
   resize(cssW: number, cssH: number) {
@@ -50,7 +60,7 @@ export class Renderer {
   /** nearest pad slot to a world point (within radius), or -1 */
   slotAt(wx: number, wy: number, radius = 34): number {
     let best = -1, bd = radius * radius;
-    for (const s of PAD_SLOTS) {
+    for (const s of this.chamber.slots) {
       const d = (s.cx - wx) ** 2 + (s.cy - wy) ** 2;
       if (d < bd) { bd = d; best = s.index; }
     }
@@ -79,27 +89,7 @@ export class Renderer {
   private sprite(tier: number): HTMLCanvasElement {
     let c = this.sprites.get(tier);
     if (c) return c;
-    const def = tierDef(tier);
-    const r = CONFIG.balls.radius;
-    const glowR = r * def.glowSize;
-    const size = Math.ceil(glowR * 2 * this.dpr * this.scale + 4);
-    c = document.createElement('canvas');
-    c.width = c.height = size;
-    const g = c.getContext('2d')!;
-    const k = (size / 2);
-    const rr = r * this.dpr * this.scale;
-    const gr = g.createRadialGradient(k, k, rr * 0.4, k, k, k);
-    gr.addColorStop(0, hexA(def.glow, 0.55));
-    gr.addColorStop(1, hexA(def.glow, 0));
-    g.fillStyle = gr; g.fillRect(0, 0, size, size);
-    const bd = g.createRadialGradient(k - rr * 0.35, k - rr * 0.4, rr * 0.1, k, k, rr);
-    bd.addColorStop(0, '#ffffff');
-    bd.addColorStop(0.35, def.color);
-    bd.addColorStop(1, def.glow);
-    g.fillStyle = bd;
-    g.beginPath(); g.arc(k, k, rr, 0, Math.PI * 2); g.fill();
-    g.strokeStyle = 'rgba(0,0,0,0.35)'; g.lineWidth = Math.max(1, rr * 0.08);
-    g.stroke();
+    c = drawBallSprite(tier, this.dpr * this.scale);
     this.sprites.set(tier, c);
     return c;
   }
@@ -116,6 +106,7 @@ export class Renderer {
     g.restore();
     // outer casing
     const path = new Path2D();
+    const CHAMBER_POINTS = this.chamber.points;
     CHAMBER_POINTS.forEach((p, i) => (i ? path.lineTo(p.x, p.y) : path.moveTo(p.x, p.y)));
     path.closePath();
     // casing (metal frame): big stroke
@@ -153,7 +144,7 @@ export class Renderer {
       }
     }
     // dispenser machine
-    const dx = CONFIG.physics.dispenserX;
+    const dx = this.chamber.dispenser.x;
     g.fillStyle = '#323c4a';
     g.beginPath(); g.moveTo(dx - 52, 6); g.lineTo(dx + 52, 6); g.lineTo(dx + 52, 28); g.lineTo(dx + 24, 52); g.lineTo(dx - 24, 52); g.lineTo(dx - 52, 28); g.closePath(); g.fill();
     g.strokeStyle = '#4a586b'; g.lineWidth = 2; g.stroke();
@@ -206,7 +197,7 @@ export class Renderer {
 
   private drawPads(ctx: CanvasRenderingContext2D, levels: number[], dt: number) {
     const fx = !this.opts.reducedEffects;
-    for (const s of PAD_SLOTS) {
+    for (const s of this.chamber.slots) {
       const lvl = levels[s.index];
       ctx.save();
       ctx.translate(s.cx, s.cy);
@@ -306,6 +297,77 @@ export class Renderer {
     }
     ctx.globalAlpha = 1;
   }
+}
+
+/**
+ * Draws one ball tier into its own canvas (cached by the renderer, so the per-frame cost is a single drawImage).
+ * Tiers differ by colour, glow size, a surface mark (`pattern`), concentric energy rings and orbiting sparks.
+ * `px` = canvas pixels per world unit. Also used by the ball-collection screen.
+ */
+export function drawBallSprite(tier: number, px: number, silhouette = false): HTMLCanvasElement {
+  const def = tierDef(tier);
+  const r = CONFIG.balls.radius;
+  const ringExtra = def.rings ? 3 + def.rings * 2.2 : 0;
+  const glowR = Math.max(r * def.glowSize, r + ringExtra + 2);
+  const size = Math.ceil(glowR * 2 * px + 4);
+  const c = document.createElement('canvas');
+  c.width = c.height = size;
+  const g = c.getContext('2d')!;
+  const k = size / 2;
+  const rr = r * px;
+  if (silhouette) {
+    g.fillStyle = '#1b2430';
+    g.beginPath(); g.arc(k, k, rr, 0, Math.PI * 2); g.fill();
+    g.strokeStyle = '#33414f'; g.lineWidth = Math.max(1, rr * 0.12); g.stroke();
+    return c;
+  }
+  const gr = g.createRadialGradient(k, k, rr * 0.4, k, k, k);
+  gr.addColorStop(0, hexA(def.glow, 0.55));
+  gr.addColorStop(1, hexA(def.glow, 0));
+  g.fillStyle = gr; g.fillRect(0, 0, size, size);
+  const bd = g.createRadialGradient(k - rr * 0.35, k - rr * 0.4, rr * 0.1, k, k, rr);
+  bd.addColorStop(0, '#ffffff');
+  bd.addColorStop(0.35, def.color);
+  bd.addColorStop(1, def.glow);
+  g.fillStyle = bd;
+  g.beginPath(); g.arc(k, k, rr, 0, Math.PI * 2); g.fill();
+  // surface mark, clipped to the ball
+  g.save();
+  g.beginPath(); g.arc(k, k, rr, 0, Math.PI * 2); g.clip();
+  const mark = 'rgba(0,0,0,0.42)', hi = 'rgba(255,255,255,0.75)';
+  g.lineWidth = Math.max(1, rr * 0.16); g.lineCap = 'round';
+  switch (def.pattern) {
+    case 'band': g.fillStyle = mark; g.fillRect(k - rr, k - rr * 0.18, rr * 2, rr * 0.36); break;
+    case 'cross': g.strokeStyle = hi; g.beginPath(); g.moveTo(k - rr * 0.7, k); g.lineTo(k + rr * 0.7, k); g.moveTo(k, k - rr * 0.7); g.lineTo(k, k + rr * 0.7); g.stroke(); break;
+    case 'facet': g.strokeStyle = mark; g.beginPath(); for (let i = 0; i < 3; i++) { const a = (i * Math.PI) / 3; g.moveTo(k + Math.cos(a) * rr, k + Math.sin(a) * rr); g.lineTo(k - Math.cos(a) * rr, k - Math.sin(a) * rr); } g.stroke(); break;
+    case 'stripes': g.strokeStyle = mark; g.beginPath(); for (const o of [-0.45, 0.45]) { g.moveTo(k + rr * o, k - rr); g.lineTo(k + rr * o, k + rr); } g.stroke(); break;
+    case 'dots': g.fillStyle = mark; for (const [x, y] of [[-0.4, -0.35], [0.45, -0.1], [-0.1, 0.5]]) { g.beginPath(); g.arc(k + rr * x, k + rr * y, rr * 0.2, 0, Math.PI * 2); g.fill(); } break;
+    case 'swirl': g.strokeStyle = mark; g.beginPath(); g.arc(k, k, rr * 0.5, 0.3, Math.PI * 1.7); g.stroke(); break;
+    case 'bolt': g.strokeStyle = 'rgba(0,0,0,0.55)'; g.beginPath(); g.moveTo(k + rr * 0.2, k - rr * 0.8); g.lineTo(k - rr * 0.3, k + rr * 0.05); g.lineTo(k + rr * 0.3, k + rr * 0.05); g.lineTo(k - rr * 0.2, k + rr * 0.8); g.stroke(); break;
+    case 'eye': g.fillStyle = 'rgba(0,0,0,0.6)'; g.beginPath(); g.arc(k, k, rr * 0.5, 0, Math.PI * 2); g.fill(); g.fillStyle = hi; g.beginPath(); g.arc(k, k, rr * 0.2, 0, Math.PI * 2); g.fill(); break;
+    case 'star': g.strokeStyle = hi; g.beginPath(); for (let i = 0; i < 4; i++) { const a = (i * Math.PI) / 4; g.moveTo(k + Math.cos(a) * rr * 0.75, k + Math.sin(a) * rr * 0.75); g.lineTo(k - Math.cos(a) * rr * 0.75, k - Math.sin(a) * rr * 0.75); } g.stroke(); break;
+    case 'halo': g.strokeStyle = hi; g.beginPath(); g.arc(k, k, rr * 0.55, 0, Math.PI * 2); g.stroke(); break;
+    case 'split': g.fillStyle = mark; g.fillRect(k, k - rr, rr, rr * 2); break;
+    default: break;
+  }
+  g.restore();
+  g.strokeStyle = 'rgba(0,0,0,0.35)'; g.lineWidth = Math.max(1, rr * 0.08);
+  g.beginPath(); g.arc(k, k, rr, 0, Math.PI * 2); g.stroke();
+  // energy rings and orbiting sparks outside the ball
+  for (let i = 0; i < def.rings; i++) {
+    const rad = rr + (3 + i * 2.2) * px;
+    g.strokeStyle = hexA(def.glow, 0.85 - i * 0.2); g.lineWidth = Math.max(1, px * 0.9);
+    g.beginPath(); g.arc(k, k, rad, 0, Math.PI * 2); g.stroke();
+  }
+  if (def.sparks > 0) {
+    const rad = rr + (3 + Math.max(0, def.rings - 1) * 2.2) * px;
+    g.fillStyle = '#ffffff';
+    for (let i = 0; i < def.sparks; i++) {
+      const a = (i / def.sparks) * Math.PI * 2 + 0.3;
+      g.beginPath(); g.arc(k + Math.cos(a) * rad, k + Math.sin(a) * rad, Math.max(1, px * 0.9), 0, Math.PI * 2); g.fill();
+    }
+  }
+  return c;
 }
 
 export function padColor(level: number): string {

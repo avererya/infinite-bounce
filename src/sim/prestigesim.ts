@@ -5,7 +5,9 @@ import { offlineLimits } from '../core/offline';
 import { performPrestige, prestigeEligible, prestigeReward, startingLoadout } from '../core/prestige';
 import { SKILL_NODES, type Branch } from '../core/skillconfig';
 import { buySkill, coreIncomeMultiplier, nodeStatus, rankCost, totalRanksPurchased, totalSpent } from '../core/skills';
-import { newState, type GameState } from '../core/state';
+import { freshState, type GameState } from '../core/state';
+import { unlockedChambers } from '../core/chamberlogic';
+import { hitsPerSecond } from './hitmodel';
 import { STRATEGIES, incomeRate, type Strategy } from './simulator';
 
 /**
@@ -19,6 +21,25 @@ export type PrestigePolicyId = 'immediate' | 'x2' | 'x5' | 'x10' | 'rate';
 /** how Cores are spent: aggressive = everything affordable; balanced = only purchases costing ≤ 20 % of the available Cores; hoard = never */
 export type SpendMode = 'aggressive' | 'balanced' | 'hoard';
 export const SPEND_MODES: SpendMode[] = ['aggressive', 'balanced', 'hoard'];
+/**
+ * chamber choice at each Rebirth: box = always The Box; current = never switch after the first Rebirth (stay where the run is);
+ * latest = the most recently unlocked chamber; best = the unlocked chamber with the highest measured hit rate for a mid-game machine
+ * (35 balls, 7 pads, capped by the chamber capacity) — a transparent heuristic, not an optimum.
+ */
+export type ChamberStrategy = 'box' | 'funnel' | 'current' | 'latest' | 'best';
+export const CHAMBER_STRATEGIES: ChamberStrategy[] = ['box', 'funnel', 'latest', 'best'];
+export function pickChamber(s: GameState, strategy: ChamberStrategy): string {
+  const open = unlockedChambers(s.meta, s.meta.prestiges + 1);
+  const ids = open.map((c) => c.id);
+  switch (strategy) {
+    case 'box': return 'box';
+    case 'funnel': return ids.includes('funnel') ? 'funnel' : 'box';
+    case 'current': return s.chamber;
+    case 'latest': return open[open.length - 1].id;
+    case 'best': return open.reduce((a, b) => (hitsPerSecond(35, Math.min(7, b.capacity), b.id) > hitsPerSecond(35, Math.min(7, a.capacity), a.id) ? b : a)).id;
+  }
+}
+
 export const SKILL_POLICIES: SkillPolicyId[] = ['income', 'headstart', 'engineering', 'idle', 'balanced'];
 export const PRESTIGE_POLICIES: PrestigePolicyId[] = ['immediate', 'x2', 'x5', 'x10', 'rate'];
 
@@ -64,6 +85,7 @@ export interface RunLog {
   /** Cores spent on the tree after this Rebirth's purchases */
   spent: number;
   threshold: number;
+  chamber: string;
 }
 
 export interface Snapshot {
@@ -81,7 +103,7 @@ export interface Snapshot {
 }
 
 export interface Campaign {
-  purchase: string; skill: SkillPolicyId; prestige: PrestigePolicyId;
+  purchase: string; skill: SkillPolicyId; prestige: PrestigePolicyId; chamber: ChamberStrategy;
   runs: RunLog[];
   snapshots: Snapshot[];
   totalCores: number;
@@ -121,10 +143,10 @@ export function shouldPrestige(s: GameState, policy: PrestigePolicyId, tracker: 
 }
 
 export function simulateCampaign(opts: {
-  purchase: Strategy; skill: SkillPolicyId; prestige: PrestigePolicyId; hours?: number; maxPrestiges?: number; spend?: SpendMode;
+  purchase: Strategy; skill: SkillPolicyId; prestige: PrestigePolicyId; hours?: number; maxPrestiges?: number; spend?: SpendMode; chamber?: ChamberStrategy;
 }): Campaign {
   const total = (opts.hours ?? 24) * 3600;
-  const s = newState(0);
+  const s = freshState(0);
   const runs: RunLog[] = [];
   const snapshots: Snapshot[] = [];
   const tracker = { best: 0 };
@@ -144,14 +166,15 @@ export function simulateCampaign(opts: {
     if (shouldPrestige(s, opts.prestige, tracker)) {
       const endIncome = incomeRate(s);
       const duration = s.run.playSeconds;
-      const r = performPrestige(s, t * 1000);
+      const ranChamber = s.chamber;
+      const r = performPrestige(s, t * 1000, undefined, pickChamber(s, opts.chamber ?? 'box'));
       if (!r) continue;
       spendCores(s, opts.skill, opts.spend ?? 'aggressive');
       const log: RunLog = {
         n: r.prestigeNumber, durationSeconds: duration, runEarnings: r.runEarnings, cores: r.cores,
         coresPerMinute: r.cores / (duration / 60), incomeAtEnd: endIncome, startIncome,
         lifetimeBonus: coreIncomeMultiplier(s.meta), ranks: totalRanksPurchased(s.meta),
-        lifetimeCores: s.meta.lifetimeCoresEarned, available: s.meta.cores, highestTier: r.record.highestTier, offlinePotential: offlinePotential(s), spent: totalSpent(s.meta), threshold: r.record.threshold,
+        lifetimeCores: s.meta.lifetimeCoresEarned, available: s.meta.cores, highestTier: r.record.highestTier, offlinePotential: offlinePotential(s), spent: totalSpent(s.meta), threshold: r.record.threshold, chamber: ranChamber,
       };
       runs.push(log);
       opts.purchase.reset?.();
@@ -161,7 +184,7 @@ export function simulateCampaign(opts: {
       if (opts.maxPrestiges && runs.length >= opts.maxPrestiges) break;
     }
   }
-  return { purchase: opts.purchase.id, skill: opts.skill, prestige: opts.prestige, runs, snapshots, totalCores: s.meta.lifetimeCoresEarned, finalIncome: incomeRate(s), state: s };
+  return { purchase: opts.purchase.id, skill: opts.skill, prestige: opts.prestige, chamber: opts.chamber ?? 'box', runs, snapshots, totalCores: s.meta.lifetimeCoresEarned, finalIncome: incomeRate(s), state: s };
 }
 
 function snapshot(s: GameState, label: string, at: number, startIncome: number, lastRun?: RunLog): Snapshot {
@@ -174,7 +197,7 @@ function snapshot(s: GameState, label: string, at: number, startIncome: number, 
 
 /** time (s) for a single run to reach the prestige threshold under a given permanent-progression state */
 export function timeToThreshold(purchase: Strategy, ranks: Record<string, number>, lifetimeCores = 0, limit = 6 * 3600): { seconds: number; loadout: ReturnType<typeof startingLoadout> } {
-  const s = newState(0);
+  const s = freshState(0);
   s.meta.prestiges = 1;
   s.meta.currentThreshold = prestigeThresholdFor(1);
   s.meta.skillRanks = { ...ranks };

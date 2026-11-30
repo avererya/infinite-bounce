@@ -141,3 +141,11 @@ Additional chamber shapes/sizes, specialised pads, collectible machines, special
 * Passive bonus `1 + 0.01 × available Cores` (uncapped). Spending Cores lowers it immediately; lifetime Cores are only a statistic. Purchases > 10 % of available Cores ask for confirmation (exactly 10 % does not).
 * Prices: ball `ceil(10×1.25^paid)`, merge `ceil(50×1.45^merges)`, first extra pad $100. First Rebirth threshold $15M, growth 1.02^n.
 * Core spending vs Rebirth timing is a real trade-off; see `docs/REPORT-v0.2.3.md` and `docs/prestige-sim.md`.
+
+## v0.3 — chambers, 25 tiers, Starting Tier ranks
+* **Chambers** are data (`src/physics/chambers.ts`): outline points in the 400×620 world, pad slots `(edge, start, length)` in purchase order (right half mirrored to the left, bottom-up), unlock count, description. A new chamber = one `ChamberDef`. Unlocks (completed Rebirths): Box 0, Funnel 1, Bowl 3, Hexagon 5, Diamond 10, Hourglass 15, Tower 25, Trapezoid 40, Octagon 50. The chamber is chosen on the Rebirth screen and fixed for the run.
+* **Tiers:** 25, value `3^(tier-1)`; table-driven names/looks (`TIER_TABLE`). The top tier cannot merge. Discovery is permanent (`meta.discovered`).
+* **Starting Tier:** 12 ranks; ranks 1–3 = 50 / 250 / 1,250 Cores; ranks 4–12 ×4 each.
+* **Economy:** threshold `ceil(5,000,000 × 1.02^n)`, fresh saves start with $10, other prices as v0.2.3. Reward and passive formulas unchanged.
+* Per-chamber measured hit tables drive the simulators (`src/core/measured.ts`). Full data: `docs/chambers.md`, `docs/REPORT.md`.
+

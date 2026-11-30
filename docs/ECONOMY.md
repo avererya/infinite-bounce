@@ -1,3 +1,22 @@
+# Infinite Bounce — Economy, v0.3 addendum
+
+Newest section first; the v0.2.2 text below is kept for history. Everything is SIMULATED on measured per-chamber hit tables unless marked MEASURED. Full details: `REPORT.md`, `chambers.md`, `prestige-sim.md`, `casual-sim.md`, `economy-v0.3-sim.txt`.
+
+## v0.3 calibration (The Box)
+* The Box is the default and slowest chamber (≈ 0.3–0.5× Funnel hits at ≤ 20 balls). New-game grant $10 (fresh saves only), first threshold base $5M (`PRESTIGE.threshold`), growth 1.02^n, prices $10×1.25^n / $50×1.45^n / $100 unchanged.
+* Balanced fresh buyer in the Box: first pad 5m, first merge 6m, 10 balls 8m, 20 balls 49m, $5M at 1h 44m (v0.2.3 Funnel: 2m / 3m / 4m / 28m / ≈ 98 min).
+* Per-chamber time to $5M: Tower 57m · Funnel 1h01 · Hourglass 1h08 · Diamond 1h09 · Hexagon 1h22 · Trapezoid 1h30 · Bowl 1h39 · Octagon 1h43 · Box 1h44.
+* Starting Tier: 12 ranks, 50 / 250 / 1,250 then ×4 (rank 12 total 436.9M; 3× = 36.9M, 5× = 3.05B). Not reachable in the simulated horizon under any variant.
+* Whole tree (excluding Starting Tier 4–12) costs 67.44K Cores and is exhausted after ≈ 70–90 simulated Rebirths for an active balanced player → a larger Core sink is recommended (candidate expansions with prices are in `REPORT.md` §14).
+
+## Deviations (documented, not silent)
+$10 grant and $5M threshold are additions; first pad / first merge targets are missed in the Box; Tower out-earns other chambers by 1.5–2× (kept; widening to 260 px recommended); offline cash still counts as run earnings in the casual simulation (recommend review).
+
+## Large numbers
+Plain Numbers; cash clamp 1e300, Core cap 1e15, exact integers to 2^53, suffix formatting K…Vg then scientific; see `REPORT.md` §19.
+
+---
+
 # Infinite Bounce — Economy (v0.2.2)
 
 Everything here is **simulated** (perfect-reaction buyer, measured physics hit-rate table `src/core/measured.ts`) unless stated otherwise. Nothing is player data; real players are slower and less efficient. The previous economy document is `docs/ECONOMY-v0.2.1.md`.

@@ -1,6 +1,6 @@
 {
   "name": "infinite-bounce",
-  "version": "0.2.3",
+  "version": "0.3.0",
   "description": "Infinite Bounce - a physics-based incremental idle game",
   "scripts": {
     "dev": "vite",
@@ -9,6 +9,7 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "measure": "tsx scripts/measure.ts",
+    "chamber-report": "tsx scripts/chamber-report.ts",
     "sim": "tsx scripts/sim.ts",
     "bench": "tsx scripts/bench.ts",
     "icons": "tsx scripts/icons.ts",

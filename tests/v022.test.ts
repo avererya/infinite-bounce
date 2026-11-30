@@ -103,9 +103,10 @@ describe('v0.2.2 Head Start repricing', () => {
     const t = NODE_BY_ID.hs_tier, p = NODE_BY_ID.hs_padlvl;
     expect([0, 1, 2].map((r) => rankCost(t, r))).toEqual([50, 250, 1250]);
     expect([0, 1, 2].map((r) => rankCost(p, r))).toEqual([75, 375, 1875]);
-    expect(totalNodeCost(t)).toBe(1550);
+    expect([3, 4, 5].map((r) => rankCost(t, r))).toEqual([1250 * 4, 1250 * 16, 1250 * 64].map((x) => x)); // v0.3: ranks 4+ grow 4×
+    expect(t.costs!.slice(0, 3).reduce((a, b) => a + b, 0)).toBe(1550); // ranks 1–3 keep their v0.2.2 prices
     expect(totalNodeCost(p)).toBe(2325);
-    expect(t.maxRank).toBe(3); expect(p.maxRank).toBe(3);
+    expect(t.maxRank).toBe(12); expect(p.maxRank).toBe(3);
   });
   it('effects are unchanged', () => {
     expect(NODE_BY_ID.hs_tier.effectPerRank).toBe(1);
@@ -188,7 +189,7 @@ describe('v0.2.2 steeper late-rank pricing', () => {
   });
   it('whole-tree cost is documented and stays in the expected band', () => {
     let t = 0;
-    for (const nd of Object.values(NODE_BY_ID)) if (!nd.reserved && nd.id !== 'rebirth') t += totalNodeCost(nd);
-    expect(t).toBeGreaterThan(40_000); expect(t).toBeLessThan(120_000);
+    for (const nd of Object.values(NODE_BY_ID)) if (!nd.reserved && nd.id !== 'rebirth' && nd.id !== 'hs_tier') t += totalNodeCost(nd);
+    expect(t).toBeGreaterThan(40_000); expect(t).toBeLessThan(120_000); // everything except the deliberately huge Starting Tier tail (v0.3)
   });
 });

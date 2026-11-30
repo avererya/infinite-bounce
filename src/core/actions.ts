@@ -3,7 +3,7 @@ import {
   ballCapacity, priceBall, priceMerge, pricePad, pricePadUpgrade, priceUpgrade, upgradeMaxLevel,
 } from './economy';
 import { type GameState, type Stats } from './state';
-import { PAD_SLOT_COUNT } from '../physics/geometry';
+import { discoverTier, padCapacity } from './chamberlogic';
 
 /** All state mutations go through these pure-ish functions (also used by the headless sim). */
 
@@ -22,10 +22,13 @@ function spend(s: GameState, cost: number): boolean {
   return true;
 }
 
+/** Largest value cash / earnings are allowed to reach. Far below Number.MAX_VALUE (≈1.8e308) so sums can never overflow to Infinity. */
+export const MAX_AMOUNT = 1e300;
+
 export function addCash(s: GameState, amount: number): void {
   if (!(amount > 0) || !Number.isFinite(amount)) return;
-  s.cash += amount;
-  bumpBoth(s, (st) => { st.cashEarned += amount; });
+  s.cash = Math.min(MAX_AMOUNT, s.cash + amount);
+  bumpBoth(s, (st) => { st.cashEarned = Math.min(MAX_AMOUNT, st.cashEarned + amount); });
 }
 
 export function recordHit(s: GameState, amount: number, crit: boolean): void {
@@ -105,6 +108,7 @@ export function mergeTier(s: GameState, tier: number): MergeResult | null {
   s.runMergeCount++;
   bumpBoth(s, (st) => { st.merges++; });
   noteTier(s, tier + 1);
+  discoverTier(s.meta, tier + 1);
   return { removed: [a.id, b.id], created: id, tier: tier + 1, cost };
 }
 
@@ -115,7 +119,7 @@ export function mergeBest(s: GameState): MergeResult | null {
 }
 
 // ----- pads -----
-export function padsFull(s: GameState): boolean { return s.padLevels.length >= PAD_SLOT_COUNT; }
+export function padsFull(s: GameState): boolean { return s.padLevels.length >= padCapacity(s); }
 export function nextPadCost(s: GameState): number { return pricePad(s); }
 
 export function buyPad(s: GameState): number | null {

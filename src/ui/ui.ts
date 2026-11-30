@@ -1,7 +1,7 @@
 import {
   bulkUpgradeQuote, lowestPadSlot, nextBallCost, nextPadCost, nextUpgradeCost, padsFull, planMerge, upgradeAtMax,
 } from '../core/actions';
-import { CONFIG, UPGRADE_IDS, tierDef, type UpgradeId } from '../core/config';
+import { CONFIG, UPGRADE_IDS, tierDef, tierValue, type UpgradeId } from '../core/config';
 import { ballCapacity, nextMergeCost, padMultiplier, pricePadUpgrade, upgradeEffectValue } from '../core/economy';
 import { formatDuration, formatMoney, formatNumber } from '../core/format';
 import type { OfflineReport } from '../core/offline';
@@ -9,8 +9,9 @@ import { representativeRate } from '../core/rate';
 import { SaveError } from '../core/save';
 import type { Stats } from '../core/state';
 import type { Game } from '../game';
-import { PAD_SLOT_COUNT } from '../physics/geometry';
-import { padColor, type Renderer } from '../render/renderer';
+import { getChamber, CHAMBERS } from '../physics/chambers';
+import { drawBallSprite, padColor, type Renderer } from '../render/renderer';
+import { liveChamberStats, padCapacity } from '../core/chamberlogic';
 import { RebirthView } from './rebirth';
 import { SkillTreeView } from './skilltree';
 import { BRANCH_INFO } from '../core/skillconfig';
@@ -21,7 +22,7 @@ const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as 
 const SKILL_NAME = (id: string) => NODE_BY_ID[id].name;
 const SKILL_RANK = (m: Parameters<typeof rankOf>[0], id: string) => rankOf(m, id);
 
-type Screen = 'machine' | 'upgrades' | 'tree' | 'rebirth' | 'stats' | 'settings';
+type Screen = 'machine' | 'upgrades' | 'tree' | 'rebirth' | 'stats' | 'settings' | 'collection';
 
 export class UI {
   private screen: Screen = 'machine';
@@ -66,7 +67,7 @@ export class UI {
   show(s: Screen) {
     this.screen = s;
     document.querySelectorAll('.screen').forEach((e) => e.classList.toggle('active', e.id === 'screen-' + s));
-    document.querySelectorAll<HTMLElement>('#nav button').forEach((b) => b.classList.toggle('on', b.dataset.screen === s || (b.dataset.screen === 'more' && (s === 'stats' || s === 'settings'))));
+    document.querySelectorAll<HTMLElement>('#nav button').forEach((b) => b.classList.toggle('on', b.dataset.screen === s || (b.dataset.screen === 'more' && (s === 'stats' || s === 'settings' || s === 'collection'))));
     this.closeSheet();
     if (s === 'machine' || s === 'tree') window.dispatchEvent(new Event('resize'));
     if (s === 'tree') requestAnimationFrame(() => { this.tree.resetView(); this.tree.update(); });
@@ -224,11 +225,53 @@ export class UI {
       + row('Rebirth requirement (this run)', formatMoney(m.currentThreshold));
     const hist = m.history.slice(-5).reverse().map((h) => `<div class="row"><span>#${h.n} · ${formatDuration(h.durationSeconds)} · req ${formatMoney(h.threshold)} · ${tierDef(h.highestTier).name}, ${h.peakBalls} balls</span><b>${formatMoney(h.runEarnings)} → ${formatNumber(h.cores)}</b></div>`).join('');
     $('stats-body').innerHTML = `<div class="grp">Rebirth &amp; Cores</div>${prestigeRows}${hist ? `<div class="grp">Recent Rebirths</div>${hist}` : ''}<div class="grp">Current run</div>${this.statRows(run)}<div class="row"><span>Next merge cost</span><b>${formatMoney(nextMergeCost(s))}</b></div><div class="grp">Lifetime</div>${this.statRows(life)}
-      <div class="grp">Income</div>
+      ${this.chamberStatsHtml()}<div class="grp">Income</div>
       <div class="row"><span>Cash / second (10s avg)</span><b>${formatMoney(this.game.rate.perSecond)}</b></div>
       <div class="row"><span>Saved offline rate</span><b>${formatMoney(representativeRate(s.rate))}/s</b></div>
       <div class="row"><span>Offline cap / efficiency</span><b>${CONFIG.offline.maxHours}h / ${Math.round(CONFIG.offline.efficiency * 100)}%</b></div>
       <div class="row"><span>Ball purchases this run</span><b>${s.ballsPurchased}</b></div>`;
+  }
+
+  private collectionKey = '';
+  private refreshCollection() {
+    const s = this.game.state;
+    const disc = s.meta.discovered;
+    const key = disc.join(',');
+    $('col-count').textContent = `${disc.length}/${CONFIG.tiers.maxTier}`;
+    if (key === this.collectionKey && $('collection-body').childElementCount) return;
+    this.collectionKey = key;
+    const body = $('collection-body');
+    body.innerHTML = `<div class="col-grid" id="col-grid"></div><div class="card col" id="col-detail"><div class="ds">Tap a ball to see its details. Balls are discovered the first time you own one, by merging or through Starting Tier. Discoveries are permanent and survive Rebirth.</div></div>`;
+    const grid = body.querySelector('#col-grid')!;
+    const show = (t: number) => {
+      const d = tierDef(t), found = disc.includes(t);
+      body.querySelector('#col-detail')!.innerHTML = found
+        ? `<div class="nm">Tier ${t} — ${d.name}</div><div class="ds">Base value ${formatMoney(tierValue(t))} per qualifying hit (3× the tier below). ${t === CONFIG.tiers.maxTier ? 'The highest tier: it cannot be merged further.' : 'Merge two of these for a ' + tierDef(t + 1).name + ' ball.'}</div>`
+        : `<div class="nm">Tier ${t} — undiscovered</div><div class="ds">Merge your way up (or buy Starting Tier ranks) to obtain this ball.</div>`;
+    };
+    for (let t = 1; t <= CONFIG.tiers.maxTier; t++) {
+      const found = disc.includes(t);
+      const b = document.createElement('button');
+      b.className = 'col-cell' + (found ? '' : ' unk');
+      b.setAttribute('aria-label', found ? `Tier ${t} ${tierDef(t).name}` : `Tier ${t} undiscovered`);
+      b.appendChild(drawBallSprite(t, 2.2, !found));
+      const lab = document.createElement('span'); lab.className = 't'; lab.textContent = found ? `T${t}` : '?';
+      b.appendChild(lab);
+      b.addEventListener('click', () => show(t));
+      grid.appendChild(b);
+    }
+  }
+
+  private chamberStatsHtml(): string {
+    const s = this.game.state;
+    const row = (k: string, v: string) => `<div class="row"><span>${k}</span><b>${v}</b></div>`;
+    return CHAMBERS.filter((c) => s.meta.chamberStats[c.id] || c.id === s.chamber).map((c) => {
+      const st = liveChamberStats(s, c.id);
+      return `<div class="grp">${c.name}${c.id === s.chamber ? ' (current)' : ''}</div>`
+        + row('Runs started / completed', `${st.runsStarted} / ${st.runsCompleted}`) + row('Active play time', formatDuration(st.playSeconds))
+        + row('Cash earned', formatMoney(st.cashEarned)) + row('Pad hits', formatNumber(st.hits)) + row('Highest ball tier', `${tierDef(st.highestTier).name} (T${st.highestTier})`)
+        + row('Most balls at once', String(st.peakBalls)) + row('Fastest Rebirth', st.fastestSeconds ? formatDuration(st.fastestSeconds) : '—') + row('Highest Core reward', formatNumber(st.highestCoreReward));
+    }).join('');
   }
 
   private buildSettings() {
@@ -383,6 +426,7 @@ export class UI {
     this.sheetKind = 'more';
     this.openSheet(`<h3>More</h3>
       <button class="menu-item" data-go="stats"><i>≣</i>Statistics</button>
+      <button class="menu-item" data-go="collection"><i>◉</i>Ball Collection</button>
       <button class="menu-item" data-go="settings"><i>✿</i>Settings</button>
       <div class="btns"><button class="btn" id="sheet-close" style="flex:1">Close</button></div>`);
     $('sheet-body').querySelectorAll<HTMLButtonElement>('[data-go]').forEach((b) => b.addEventListener('click', () => this.show(b.dataset.go as Screen)));
@@ -407,7 +451,8 @@ export class UI {
     $('hud-cash').textContent = formatMoney(s.cash);
     $('hud-rate').textContent = formatMoney(g.rate.perSecond) + '/s';
     $('hud-balls').textContent = `${s.balls.length}/${ballCapacity(s)}`;
-    $('hud-pads').textContent = `${s.padLevels.length}/${PAD_SLOT_COUNT}`;
+    $('hud-pads').textContent = `${s.padLevels.length}/${padCapacity(s)}`;
+    $('chamber-name').textContent = getChamber(s.chamber).name;
     $('hud-tier').textContent = tierDef(s.run.highestTier).name;
     $('hud-tier').style.color = tierDef(s.run.highestTier).color;
     $('hud-run').textContent = formatMoney(s.run.cashEarned);
@@ -488,6 +533,7 @@ export class UI {
     if (this.screen === 'stats') { this.statsBuilt = true; this.refreshStats(); }
     if (this.screen === 'rebirth') this.rebirthView.refresh();
     if (this.screen === 'tree') this.refreshTree();
+    if (this.screen === 'collection') this.refreshCollection();
     this.tick();
   }
 }

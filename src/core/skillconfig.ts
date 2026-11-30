@@ -73,6 +73,18 @@ function chain(
   }));
 }
 
+/**
+ * Starting Tier (v0.3): 12 ranks, rank r starts every ball at tier r + 1. Ranks 1–3 keep their v0.2.2 prices (50 / 250 / 1,250);
+ * each later rank costs START_TIER_GROWTH × the previous one (candidate growth 3× / 4× / 5× compared in docs/ECONOMY.md).
+ */
+export const START_TIER_GROWTH = 4;
+export const START_TIER_RANKS = 12;
+export const START_TIER_COSTS: number[] = (() => {
+  const c = [50, 250, 1250];
+  while (c.length < START_TIER_RANKS) c.push(Math.ceil(c[c.length - 1] * START_TIER_GROWTH));
+  return c;
+})();
+
 export const ROOT_ID = 'rebirth';
 
 export const SKILL_NODES: SkillNodeDef[] = [
@@ -97,7 +109,7 @@ export const SKILL_NODES: SkillNodeDef[] = [
     { id: 'hs_cash', name: 'Starting Cash', desc: 'Begin each new run with extra cash.', maxRank: 10, baseCost: 1, effectPerRank: 100, effect: 'startCash', unit: 'cash', icon: '$', timing: 'nextRun' },
     { id: 'hs_balls', name: 'Starting Balls', desc: 'Begin each new run with extra balls.', maxRank: 10, baseCost: 3, effectPerRank: 1, effect: 'startBalls', unit: 'flat', icon: '◉', timing: 'nextRun' },
     { id: 'hs_pads', name: 'Starting Pads', desc: 'Begin each new run with extra active pads.', maxRank: 5, baseCost: 5, effectPerRank: 1, effect: 'startPads', unit: 'flat', icon: '▭', timing: 'nextRun' },
-    { id: 'hs_tier', name: 'Starting Tier', desc: 'Every starting ball begins at a higher tier.', maxRank: 3, baseCost: 10, costs: [50, 250, 1250], effectPerRank: 1, effect: 'startTier', unit: 'tier', icon: '▲', timing: 'nextRun' },
+    { id: 'hs_tier', name: 'Starting Tier', desc: 'Every starting ball begins at a higher tier.', maxRank: START_TIER_RANKS, baseCost: 10, costs: START_TIER_COSTS, effectPerRank: 1, effect: 'startTier', unit: 'tier', icon: '▲', timing: 'nextRun' },
     { id: 'hs_padlvl', name: 'Starting Pad Level', desc: 'Every starting pad begins at a higher level.', maxRank: 3, baseCost: 15, costs: [75, 375, 1875], effectPerRank: 1, effect: 'startPadLevel', unit: 'level', icon: '⇧', timing: 'nextRun' },
     { id: 'hs_free', name: 'Free Upgrades', desc: 'Begin each run with free levels in every regular cash upgrade.', maxRank: 5, baseCost: 25, effectPerRank: 1, effect: 'freeUpgrades', unit: 'level', icon: '✚', timing: 'nextRun' },
   ]),

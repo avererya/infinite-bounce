@@ -4,33 +4,68 @@
  * from headless physics measurements). Nothing else should hardcode balance.
  */
 
+/** surface mark drawn on a ball's sprite (so tiers differ by more than colour) */
+export type TierPattern =
+  | 'plain' | 'band' | 'cross' | 'facet' | 'stripes' | 'dots' | 'swirl' | 'bolt' | 'eye' | 'star' | 'halo' | 'split';
+
 export interface TierDef {
   name: string;
-  /** base cash per hit */
+  /** base cash per hit: baseValue × valueRatio^(tier − 1) */
   value: number;
   color: string;
   glow: string;
   trail: string;
   /** glow radius multiplier */
   glowSize: number;
+  pattern: TierPattern;
+  /** concentric energy rings around the ball (advanced tiers) */
+  rings: number;
+  /** small orbiting sparks drawn on the outer ring */
+  sparks: number;
 }
 
-/** Named, hand-tuned tiers. Tiers beyond this list are generated procedurally. */
-const NAMED_TIERS: Array<Omit<TierDef, 'value'>> = [
-  { name: 'Standard', color: '#dfe6ee', glow: '#9fb4cc', trail: '#b8c7d9', glowSize: 1.4 },
-  { name: 'Copper', color: '#ff9b5e', glow: '#ff6a1f', trail: '#ff8a4a', glowSize: 1.7 },
-  { name: 'Gold', color: '#ffd84a', glow: '#ffb300', trail: '#ffd24a', glowSize: 2.0 },
-  { name: 'Emerald', color: '#3dff9b', glow: '#00d46a', trail: '#2dffa0', glowSize: 2.3 },
-  { name: 'Sapphire', color: '#4aa8ff', glow: '#1569ff', trail: '#4aa8ff', glowSize: 2.6 },
-  { name: 'Amethyst', color: '#c277ff', glow: '#9a2dff', trail: '#c277ff', glowSize: 2.9 },
-  { name: 'Ruby', color: '#ff4466', glow: '#ff0a3c', trail: '#ff4466', glowSize: 3.2 },
-  { name: 'Plasma', color: '#ffffff', glow: '#00f0ff', trail: '#7af8ff', glowSize: 3.8 },
+type TierRow = Omit<TierDef, 'value' | 'trail'> & { trail?: string };
+const T = (name: string, color: string, glow: string, glowSize: number, pattern: TierPattern, rings = 0, sparks = 0, trail?: string): TierRow =>
+  ({ name, color, glow, glowSize, pattern, rings, sparks, trail });
+
+/**
+ * Data-driven tier table. Adding a tier = adding a row here and raising CONFIG.tiers.maxTier; tiers beyond the table are
+ * generated procedurally (see tierDef). Names of tiers 1–8 are unchanged from v0.2; tiers 9–25 are new in v0.3.
+ */
+export const TIER_TABLE: TierRow[] = [
+  T('Standard', '#dfe6ee', '#9fb4cc', 1.4, 'plain', 0, 0, '#b8c7d9'),
+  T('Copper', '#ff9b5e', '#ff6a1f', 1.7, 'band', 0, 0, '#ff8a4a'),
+  T('Gold', '#ffd84a', '#ffb300', 2.0, 'cross', 0, 0, '#ffd24a'),
+  T('Emerald', '#3dff9b', '#00d46a', 2.3, 'facet', 0, 0, '#2dffa0'),
+  T('Sapphire', '#4aa8ff', '#1569ff', 2.6, 'stripes', 0, 0, '#4aa8ff'),
+  T('Amethyst', '#c277ff', '#9a2dff', 2.9, 'dots', 0, 0, '#c277ff'),
+  T('Ruby', '#ff4466', '#ff0a3c', 3.2, 'split', 0, 0, '#ff4466'),
+  T('Plasma', '#ffffff', '#00f0ff', 3.8, 'swirl', 1, 0, '#7af8ff'),
+  T('Diamond', '#d6f6ff', '#6fe0ff', 3.8, 'facet', 1, 0),
+  T('Obsidian', '#3a3158', '#9d5cff', 3.7, 'split', 1, 0),
+  T('Titanium', '#d3dae4', '#7f95b0', 3.7, 'stripes', 1, 0),
+  T('Inferno', '#ff8a3a', '#ff3b00', 4.0, 'swirl', 1, 2),
+  T('Frost', '#cdeeff', '#59b8ff', 4.0, 'star', 1, 2),
+  T('Toxic', '#c2ff4a', '#58c400', 4.0, 'dots', 1, 2),
+  T('Electric', '#fff35c', '#2de2ff', 4.1, 'bolt', 1, 3),
+  T('Solar', '#ffe27a', '#ff8a00', 4.2, 'halo', 2, 3),
+  T('Lunar', '#eef0ff', '#8f9bff', 4.2, 'band', 2, 3),
+  T('Nebula', '#e58cff', '#6a3dff', 4.3, 'swirl', 2, 4),
+  T('Quantum', '#8dffe6', '#ff3df2', 4.3, 'dots', 2, 4),
+  T('Cosmic', '#a8b4ff', '#2b1bff', 4.4, 'star', 2, 5),
+  T('Antimatter', '#ff6fb0', '#00fff0', 4.5, 'split', 3, 5),
+  T('Singularity', '#2a1850', '#ffffff', 4.6, 'eye', 3, 5),
+  T('Celestial', '#fff6c9', '#ffd95e', 4.7, 'halo', 3, 6),
+  T('Eternal', '#ffffff', '#ffb0ff', 4.8, 'star', 3, 6),
+  T('Infinity', '#ffffff', '#3dffd0', 5.0, 'eye', 3, 8),
 ];
 
 export const CONFIG = {
+  /** a brand-new save begins with this much cash (v0.3: a lone ball in The Box earns ≈ 0.1 $/s, so without it the first extra ball takes minutes) */
+  newGame: { startingCash: 10 },
   /** app version (keep in sync with package.json and public/sw.js; a test enforces this) */
-  appVersion: '0.2.3',
-  saveVersion: 5,
+  appVersion: '0.3.0',
+  saveVersion: 6,
   saveKey: 'infinite-bounce:save',
   backupKey: 'infinite-bounce:save.bak',
 
@@ -38,8 +73,8 @@ export const CONFIG = {
     /** value(tier) = baseValue * valueRatio^(tier-1) */
     baseValue: 1,
     valueRatio: 3,
-    /** highest tier that exists. Code supports more; raise this to extend. */
-    maxTier: 8,
+    /** highest tier that exists (v0.3: 25). Add rows to TIER_TABLE and raise this to extend. */
+    maxTier: 25,
   },
 
   balls: {
@@ -173,6 +208,9 @@ export const CONFIG = {
     lowEnergySeconds: 3,
     /** trail length in samples */
     trailLength: 14,
+    /** full width (px/s) of the random horizontal speed a ball leaves the dispenser with, for a new ball / a recycled ball */
+    dispenserVx: 160,
+    recycleVx: 220,
     /** dispenser drop point */
     dispenserX: 200,
     dispenserY: 62,
@@ -192,8 +230,9 @@ export function tierValue(tier: number): number {
 }
 
 export function tierDef(tier: number): TierDef {
-  const named = NAMED_TIERS[tier - 1];
-  if (named) return { ...named, value: tierValue(tier) };
+  const row = TIER_TABLE[tier - 1];
+  if (row) return { ...row, trail: row.trail ?? row.glow, value: tierValue(tier) };
+  // beyond the table: procedural, so adding tiers never requires touching code that assumes a fixed count
   const hue = (tier * 47) % 360;
   return {
     name: `Tier ${tier}`,
@@ -201,7 +240,8 @@ export function tierDef(tier: number): TierDef {
     color: `hsl(${hue} 100% 80%)`,
     glow: `hsl(${hue} 100% 55%)`,
     trail: `hsl(${hue} 100% 70%)`,
-    glowSize: 4 + Math.min(2, (tier - 9) * 0.1),
+    glowSize: 5,
+    pattern: 'eye', rings: 3, sparks: 8,
   };
 }
 
@@ -210,9 +250,11 @@ export const PAD_LEVEL_COLORS = ['#7d8da3', '#4aa8ff', '#3dff9b', '#ffd84a', '#f
 /** Rebirth (prestige) tuning — all values centralized here. */
 export const PRESTIGE = {
   /** base total cash earned this run required for the FIRST Rebirth (NOT current cash) */
-  threshold: 15_000_000,
+  threshold: 5_000_000,
   /** the fixed threshold used by v0.2.0–v0.2.1 (kept for save migration + history of older runs) */
   legacyThreshold: 7_500_000,
+  /** the v0.2.3 base threshold (Funnel calibration); runs started under it keep their persisted value */
+  v023Threshold: 15_000_000,
   /** each completed Rebirth multiplies the next threshold by this: ceil(threshold × growth^completedPrestiges) */
   thresholdGrowth: 1.02,
   /** baseCores = rewardScale × sqrt(runCashEarned / threshold); awarded = floor(baseCores × rewardMultiplier) */
