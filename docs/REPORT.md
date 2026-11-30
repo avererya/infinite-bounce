@@ -23,7 +23,7 @@ Ball `ceil(10×1.25^paid)`, merge `ceil(50×1.45^merges)`, first extra pad $100 
 Misses: first ball (26 s vs 10–20: the ball is bought at the first affordable moment after $10 is earned, which is hit-rate-bound with one ball), balanced first merge (3.2 min), 10 balls slightly early. I did not retune to hit them because the available levers (starting cash, price) were fixed by the spec ($10/$50/$100).
 Before v0.2.3 (v0.2.2 prices, same simulator) 25-minute earnings were roughly a tenth of the above, which is why the first Rebirth threshold rose $10M → $15M.
 
-## Does the available-Core mechanic tame the Core runaway? (SIMULATED, `docs/prestige-sim.md`, 300 Rebirths, balanced skills/buyer)
+## Does the available-Core mechanic tame the Core runaway? (SIMULATED, 300-Rebirth matrix in `docs/prestige-sim-matrix-300.md`; headline campaigns, purchase-strategy and skill-policy tables in `docs/prestige-sim.md`; balanced skills/buyer)
 | spend | Rebirth policy | active time for 300 | passive @#100 | ranks @#100 |
 |---|---|---|---|---|
 | aggressive | immediate | 234 h | ×1.14 | 54 |
