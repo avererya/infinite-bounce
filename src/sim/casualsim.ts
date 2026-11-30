@@ -3,8 +3,8 @@ import { offlineLimits } from '../core/offline';
 import { performPrestige } from '../core/prestige';
 import { SKILL_NODES, type Branch } from '../core/skillconfig';
 import { coreIncomeMultiplier, totalNodeCost, totalRanksPurchased, totalSpent } from '../core/skills';
-import { newState } from '../core/state';
-import { PURCHASE_STRATEGIES, shouldPrestige, spendCores, type PrestigePolicyId, type SkillPolicyId, type SpendMode } from './prestigesim';
+import { freshState } from '../core/state';
+import { PURCHASE_STRATEGIES, pickChamber, shouldPrestige, spendCores, type ChamberStrategy, type PrestigePolicyId, type SkillPolicyId, type SpendMode } from './prestigesim';
 import { incomeRate } from './simulator';
 
 /**
@@ -14,7 +14,7 @@ import { incomeRate } from './simulator';
  * end of the session) × min(away, cap) × efficiency × Idle Mastery. No offline purchases and no offline Rebirth (Rebirth
  * happens only during active play, as soon as the policy allows).
  */
-export interface CasualProfile { id: string; label: string; minutesPerDay: number; sessions?: number; skill: SkillPolicyId; prestige: PrestigePolicyId; spend?: SpendMode }
+export interface CasualProfile { id: string; label: string; minutesPerDay: number; sessions?: number; skill: SkillPolicyId; prestige: PrestigePolicyId; spend?: SpendMode; chamber?: ChamberStrategy }
 export const CASUAL_PROFILES: CasualProfile[] = [
   { id: 'casual', label: 'Casual (15 min/day, one session)', minutesPerDay: 15, skill: 'balanced', prestige: 'x5' },
   { id: 'regular', label: 'Regular (30 min/day, one session)', minutesPerDay: 30, skill: 'balanced', prestige: 'x5' },
@@ -26,20 +26,21 @@ export const CASUAL_DAY_MARKS = [1, 7, 30, 90, 180, 365];
 
 export interface CasualSnapshot {
   day: number; prestiges: number; lifetimeCores: number; ranks: number; treePct: number;
-  spentByBranch: Record<string, number>; avgRunMinutes: number; offlineShare: number; startIncome: number; available: number;
+  spentByBranch: Record<string, number>; chamber: string; tierRank: number; avgRunMinutes: number; offlineShare: number; startIncome: number; available: number;
 }
 
 export function simulateCasual(p: CasualProfile, days = 180): { profile: CasualProfile; snaps: CasualSnapshot[] } {
-  const s = newState(0);
+  const s = freshState(0);
   const buyer = PURCHASE_STRATEGIES[0];
   buyer.reset?.();
   const tracker = { best: 0 };
-  const treeTotal = SKILL_NODES.filter((n) => !n.reserved && n.id !== 'rebirth').reduce((a, n) => a + totalNodeCost(n), 0);
+  // "tree %" is measured against the tree without the Starting Tier tail (ranks 4–12 are a separate, deliberately huge goal)
+  const treeTotal = SKILL_NODES.filter((n) => !n.reserved && n.id !== 'rebirth').reduce((a, n) => a + (n.id === 'hs_tier' ? 1550 : totalNodeCost(n)), 0);
   let offlineCash = 0, totalCash = 0, runActiveSeconds = 0, runCount = 0, runSecondsSum = 0, t = 0;
   const snaps: CasualSnapshot[] = [];
   const doPrestige = (): void => {
     const dur = s.run.playSeconds + 0;
-    const r = performPrestige(s, t * 1000);
+    const r = performPrestige(s, t * 1000, undefined, pickChamber(s, p.chamber ?? 'best'));
     if (!r) return;
     runCount++; runSecondsSum += dur;
     spendCores(s, p.skill, p.spend ?? 'balanced');
@@ -72,7 +73,7 @@ export function simulateCasual(p: CasualProfile, days = 180): { profile: CasualP
       for (const n of SKILL_NODES) if (!n.reserved && n.id !== 'rebirth') { const b: Branch = n.branch; by[b] = (by[b] ?? 0) + (s.meta.nodeSpent[n.id] ?? 0); }
       snaps.push({
         day, prestiges: s.meta.prestiges, lifetimeCores: s.meta.lifetimeCoresEarned, ranks: totalRanksPurchased(s.meta),
-        treePct: (100 * totalSpent(s.meta)) / treeTotal, spentByBranch: by,
+        treePct: Math.min(100, (100 * (totalSpent(s.meta) - Math.max(0, (s.meta.nodeSpent.hs_tier ?? 0) - 1550))) / treeTotal), spentByBranch: by, chamber: s.chamber, tierRank: s.meta.skillRanks.hs_tier ?? 0,
         avgRunMinutes: runCount ? runSecondsSum / runCount / 60 : 0, offlineShare: totalCash > 0 ? offlineCash / totalCash : 0,
         startIncome: coreIncomeMultiplier(s.meta), available: s.meta.cores,
       });

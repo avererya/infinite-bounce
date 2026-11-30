@@ -155,6 +155,6 @@ describe('v0.2.3 first-merge tutorial flag and save v5', () => {
     expect(fresh.flags.mergeTutorialSeen).toBe(false);
     base.lifetime.merges = 3;
     expect(deserialize(JSON.stringify({ v: 4, savedAt: 1, state: base })).flags.mergeTutorialSeen).toBe(true);
-    expect(PRESTIGE.threshold).toBe(15_000_000);
+    expect(PRESTIGE.threshold).toBe(5_000_000); // v0.3 Box calibration (v0.2.3: 15M)
   });
 });

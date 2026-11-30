@@ -4,16 +4,16 @@ import {
 } from '../core/actions';
 import { CONFIG, UPGRADE_IDS, tierValue } from '../core/config';
 import { expectedCritFactor, hitMultiplier, nextMergeCost, padMultiplier, pricePadUpgrade } from '../core/economy';
-import { cloneState, newState, type GameState } from '../core/state';
+import { cloneState, freshState, type GameState } from '../core/state';
 import { hitsPerSecond, slotShare } from './hitmodel';
 
 /** Expected cash/second for a state using the measured physics hit model and the shared economy formulas. */
 export function incomeRate(s: GameState): number {
   const n = s.balls.length, p = s.padLevels.length;
   if (n === 0 || p === 0) return 0;
-  const hps = hitsPerSecond(n, p) * bouncePowerHitFactor(s);
+  const hps = hitsPerSecond(n, p, s.chamber) * bouncePowerHitFactor(s);
   const meanBall = s.balls.reduce((a, b) => a + tierValue(b.tier), 0) / n;
-  const share = slotShare(p);
+  const share = slotShare(p, s.chamber);
   const padMean = share.reduce((a, sh, i) => a + sh * padMultiplier(s.padLevels[i]), 0);
   return hps * meanBall * padMean * hitMultiplier(s) * expectedCritFactor(s);
 }
@@ -195,7 +195,7 @@ export interface SimResult {
   samples: Sample[];
 }
 
-export function simulate(strategy: Strategy, seconds = 7200, dt = 1, state: GameState = newState(0)): SimResult {
+export function simulate(strategy: Strategy, seconds = 7200, dt = 1, state: GameState = freshState(0)): SimResult {
   strategy.reset?.();
   const s = state;
   const ms: Milestones = {};

@@ -13,10 +13,12 @@ describe('tiers', () => {
     expect(['Standard', 'Copper', 'Gold', 'Emerald', 'Sapphire', 'Amethyst', 'Ruby', 'Plasma']).toEqual(
       [1, 2, 3, 4, 5, 6, 7, 8].map((t) => tierDef(t).name));
   });
-  it('is extensible beyond 8 tiers', () => {
+  it('is extensible beyond the tier table', () => {
     expect(tierValue(9)).toBe(6561);
-    expect(tierDef(12).name).toBe('Tier 12');
+    expect(tierDef(12).name).toBe('Inferno');
     expect(tierDef(12).value).toBe(3 ** 11);
+    expect(tierDef(26).name).toBe('Tier 26'); // procedural fallback beyond the table
+    expect(tierDef(26).value).toBe(3 ** 25);
   });
 });
 

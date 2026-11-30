@@ -25,7 +25,8 @@ describe('formatNumber', () => {
     expect(formatNumber(999_999_999)).toBe('1B');
   });
   it('falls back to scientific past the last suffix', () => {
-    expect(formatNumber(1e40)).toMatch(/^1\.00e40$/);
+    expect(formatNumber(1e70)).toMatch(/^1\.00e70$/);
+    expect(formatNumber(1e40)).toBe('10Dd');
   });
   it('handles negatives and non-finite values', () => {
     expect(formatNumber(-1500)).toBe('-1.5K');

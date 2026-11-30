@@ -2,7 +2,8 @@ import { CONFIG, PRESTIGE, UPGRADE_IDS, prestigeThresholdFor, type UpgradeId } f
 import { ballCapacity } from './economy';
 import { coreIncomeMultiplier, skillEffects } from './skills';
 import { emptyStats, type GameState, type PrestigeRecord } from './state';
-import { PAD_SLOT_COUNT } from '../physics/geometry';
+import { DEFAULT_CHAMBER, isChamberId } from '../physics/chambers';
+import { chamberUnlocked, discoverTier, padCapacity, recordCompletedRun, statsFor } from './chamberlogic';
 
 /** Rebirth (prestige) rules. Pure functions over GameState; the UI/game layer only calls these. */
 
@@ -59,14 +60,14 @@ export interface Loadout {
 }
 
 /** What a NEW run starts with, given permanent progression (clamped to capacity / slots / max tier / max levels). */
-export function startingLoadout(s: Pick<GameState, 'meta'>): Loadout {
+export function startingLoadout(s: Pick<GameState, 'meta'> & { chamber?: string }, chamber = s.chamber ?? DEFAULT_CHAMBER): Loadout {
   const fx = skillEffects(s.meta);
   const capacity = CONFIG.balls.capacity + fx.ballCapacityBonus;
   return {
     cash: fx.startCash,
     ballCount: Math.min(capacity, CONFIG.balls.startingBalls + fx.startBalls),
     ballTier: Math.min(CONFIG.tiers.maxTier, 1 + fx.startTier),
-    padCount: Math.min(PAD_SLOT_COUNT, CONFIG.pads.startingPads + fx.startPads),
+    padCount: Math.min(padCapacity({ chamber }), CONFIG.pads.startingPads + fx.startPads), // never more pads than the chamber has slots
     padLevel: 1 + fx.startPadLevel,
     freeUpgradeLevel: fx.freeUpgrades,
   };
@@ -82,6 +83,8 @@ export interface PrestigeResult {
   incomeBonusAfter: number;
   loadout: Loadout;
   record: PrestigeRecord;
+  /** chamber of the NEW run */
+  chamber: string;
 }
 
 /**
@@ -89,9 +92,11 @@ export interface PrestigeResult {
  * run resets in the same call (a second call finds run earnings = 0 → ineligible → null).
  * `expectedPrestiges` lets the UI bind a confirmation to the exact prestige count it displayed.
  */
-export function performPrestige(s: GameState, now: number, expectedPrestiges?: number): PrestigeResult | null {
+export function performPrestige(s: GameState, now: number, expectedPrestiges?: number, nextChamber: string = s.chamber): PrestigeResult | null {
   if (expectedPrestiges !== undefined && expectedPrestiges !== s.meta.prestiges) return null;
   if (!prestigeEligible(s)) return null;
+  // the chamber is part of the Rebirth transaction: it must be available once THIS Rebirth completes (no cost, no mid-run switching)
+  if (!isChamberId(nextChamber) || !chamberUnlocked(s.meta, nextChamber, s.meta.prestiges + 1)) return null;
   const m = s.meta;
   const runEarnings = s.run.cashEarned;
   const cores = prestigeReward(s, runEarnings);
@@ -110,16 +115,20 @@ export function performPrestige(s: GameState, now: number, expectedPrestiges?: n
   if (durationSeconds >= PRESTIGE.minDurationRecord && (m.fastestPrestigeSeconds === 0 || durationSeconds < m.fastestPrestigeSeconds)) {
     m.fastestPrestigeSeconds = durationSeconds;
   }
+  recordCompletedRun(s, cores); // per-chamber career statistics, while s.run still holds the finished run
   // 5: history (bounded)
   const record: PrestigeRecord = {
     n: m.prestiges, at: now, durationSeconds, runEarnings, cores,
-    highestTier: s.run.highestTier, peakBalls: s.run.peakBalls, peakRate: s.run.peakRate, threshold,
+    highestTier: s.run.highestTier, peakBalls: s.run.peakBalls, peakRate: s.run.peakRate, threshold, chamber: s.chamber,
   };
   m.history.push(record);
   if (m.history.length > PRESTIGE.historyMax) m.history.splice(0, m.history.length - PRESTIGE.historyMax);
 
   // 6-7: reset temporary progression and build the new run from permanent bonuses
+  s.chamber = nextChamber;
+  statsFor(m, nextChamber).runsStarted++;
   const lo = startingLoadout(s);
+  discoverTier(m, lo.ballTier);
   s.cash = lo.cash; // starting cash is NOT counted as earned
   s.balls = [];
   s.nextBallId = 1;
@@ -137,7 +146,7 @@ export function performPrestige(s: GameState, now: number, expectedPrestiges?: n
 
   return {
     prestigeNumber: m.prestiges, nextThreshold: m.currentThreshold, cores, runEarnings, durationSeconds,
-    incomeBonusBefore: before, incomeBonusAfter: coreIncomeMultiplier(m), loadout: lo, record,
+    incomeBonusBefore: before, incomeBonusAfter: coreIncomeMultiplier(m), loadout: lo, record, chamber: s.chamber,
   };
 }
 

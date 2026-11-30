@@ -8,9 +8,10 @@ import { claimOffline, type OfflineReport } from './core/offline';
 import { performPrestige, type PrestigeResult } from './core/prestige';
 import { buySkill, type BuyResult } from './core/skills';
 import { RateTracker } from './core/rate';
-import { cloneState, newState, type GameState } from './core/state';
+import { cloneState, freshState, type GameState } from './core/state';
 import { loadGame, saveGame, wipeSave, exportString, importString, type StorageLike } from './core/save';
 import { PhysicsWorld } from './physics/world';
+import { getChamber } from './physics/chambers';
 import { Renderer, padColor } from './render/renderer';
 
 export interface GameEvents {
@@ -53,6 +54,7 @@ export class Game {
   private makeWorld(): PhysicsWorld {
     return new PhysicsWorld({
       rng: Math.random,
+      chamber: getChamber(this.state.chamber),
       recordTrails: true,
       onPadHit: (h) => this.onPadHit(h.slot, h.tier, h.x, h.y),
     });
@@ -72,6 +74,7 @@ export class Game {
 
   /** push authoritative state into physics (after load/purchase/merge) */
   applyState() {
+    this.renderer.setChamber(getChamber(this.state.chamber));
     this.world.setPadCount(this.state.padLevels.length);
     this.world.bouncePower = stateBouncePower(this.state);
     this.world.syncBalls(this.state.balls);
@@ -201,8 +204,8 @@ export class Game {
    * Rebirth. `expectedPrestiges` binds the confirmation to the screen the player saw, so a stale or
    * double tap cannot award twice. The save is written immediately.
    */
-  rebirth(expectedPrestiges: number): PrestigeResult | null {
-    const r = performPrestige(this.state, Date.now(), expectedPrestiges);
+  rebirth(expectedPrestiges: number, chamber?: string): PrestigeResult | null {
+    const r = performPrestige(this.state, Date.now(), expectedPrestiges, chamber ?? this.state.chamber);
     if (!r) return null;
     this.rate = new RateTracker(this.state.rate);
     this.earnedThisFrame = 0;
@@ -233,7 +236,7 @@ export class Game {
 
   resetAll() {
     wipeSave(this.storage);
-    this.replaceState(newState());
+    this.replaceState(freshState());
     this.persist();
   }
 

@@ -2,7 +2,7 @@
 
 A mobile-first, physics-based incremental idle game. Balls bounce around an industrial chamber; every time one strikes an active bounce pad you earn cash. Reinvest in more balls, more pads, higher-tier balls, pad levels and upgrades. **No ads, no microtransactions, no accounts, no backend.**
 
-Status: **v0.1** (playable core loop). Prestige, the skill tree and other future systems are documented in [GAME_DESIGN.md](GAME_DESIGN.md) but deliberately **not** implemented.
+Status: **v0.3** — nine chambers, 25 ball tiers, Rebirth/Core skill tree. Design in [GAME_DESIGN.md](GAME_DESIGN.md), changes in [CHANGELOG.md](CHANGELOG.md), full v0.2.3 + v0.3 report in [docs/REPORT.md](docs/REPORT.md).
 
 ## Stack
 
@@ -13,7 +13,7 @@ TypeScript · Vite · Matter.js (physics) · Canvas 2D (rendering) · vanilla DO
 ```bash
 npm install
 npm run dev          # http://localhost:5173 (open on a phone via your LAN IP to test touch)
-npm test             # 108 automated tests
+npm test             # 271 automated tests
 npm run typecheck    # tsc --noEmit
 npm run build        # type-check + production build into dist/
 npm run preview      # serve dist/ locally (service worker only registers in production builds)
@@ -36,6 +36,11 @@ Dev/analysis tools:
 * `npm run casual-sim [-- --days 180]` — daily-session (15 / 30 / 60 / 120 min per day) simulation with real offline rules (writes `docs/casual-sim.md`).
 * `npx tsx scripts/physics-compare.ts '{"padKick":300,"maxSpeed":800}' [pads] [seconds]` — physics candidate comparison across 1–100 balls.
 * `npm run build && npm run check:v02` — browser flows for the Skill Tree, Rebirth and migration (headless Chrome).
+
+## v0.3 commands
+* `npm run measure` — measures every chamber's hit-rate table with the real physics (regenerates `src/core/measured.ts` and `docs/physics-measurements.txt`).
+* `npm run chamber-report` — writes `docs/chambers.md`.
+* `npm run build && npx tsx scripts/v030-check.ts` — chamber picker, collection, Starting Tier and large-number browser flows (headless Chrome; set `CHROME_PATH`).
 
 ## Deploying to Cloudflare Pages
 
@@ -67,7 +72,7 @@ After deploying, open the site on a phone and use *Add to Home Screen* to instal
 src/
   core/        config.ts (ALL balance), economy.ts, actions.ts, state.ts, save.ts, offline.ts,
                rate.ts, format.ts, measured.ts (generated)
-  physics/     geometry.ts (chamber + pad slots), world.ts (Matter.js), rng.ts
+  physics/     chambers.ts (nine chamber definitions), geometry.ts (Funnel aliases), world.ts (Matter.js), rng.ts
   render/      renderer.ts (Canvas 2D)
   ui/          ui.ts, styles.css
   sim/         simulator.ts, hitmodel.ts, measure.ts   (headless economy tooling)

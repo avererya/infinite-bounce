@@ -1,8 +1,9 @@
 import { CONFIG, PRESTIGE, UPGRADE_IDS, prestigeThresholdFor } from './config';
-import { PAD_SLOT_COUNT } from '../physics/geometry';
+import { DEFAULT_CHAMBER, LEGACY_CHAMBER, CHAMBERS, getChamber, isChamberId } from '../physics/chambers';
 import { NODE_BY_ID, legacyCostOfRanks, prereqsMet, rankCost, totalSpent } from './skills';
 import { SKILL_NODES, ROOT_ID } from './skillconfig';
-import { defaultSettings, emptyStats, newMeta, newState, type GameState, type Meta, type PrestigeRecord, type Stats } from './state';
+import { defaultSettings, emptyChamberStats, emptyStats, newMeta, newState, freshState, type ChamberStats, type GameState, type Meta, type PrestigeRecord, type Stats } from './state';
+import { discoverTier } from './chamberlogic';
 
 /** Versioned save handling: serialize, validate/sanitize, migrate, import/export. */
 
@@ -57,6 +58,42 @@ MIGRATIONS[4] = (old) => {
   return { ...old, flags: { mergeTutorialSeen: !!merged } };
 };
 
+/**
+ * v5 (v0.2.3) -> v6 (v0.3.0): chambers, ball discovery.
+ * - Every existing run was played in the Funnel (the only chamber), so the active run is KEPT in the Funnel and the save gets
+ *   permanent access to the Funnel and to The Box. Later chambers follow the normal Rebirth-count rule.
+ * - Funnel career statistics are derived from lifetime totals (all of which were earned in the Funnel); the run in progress is
+ *   excluded because it is added on display.
+ * - Discovered tiers: tier 1, every tier currently owned, and the contiguous merge chain from the Starting Tier up to the
+ *   highest tier ever reached (a ball of tier N can only exist through merging up from the start tier). Nothing else is invented.
+ */
+MIGRATIONS[5] = (old) => {
+  if (!old || typeof old !== 'object') return old;
+  const meta = old.meta && typeof old.meta === 'object' ? { ...old.meta } : newMeta();
+  const lt = old.lifetime && typeof old.lifetime === 'object' ? old.lifetime : {};
+  const run = old.run && typeof old.run === 'object' ? old.run : {};
+  const n = (x: unknown) => (typeof x === 'number' && Number.isFinite(x) && x > 0 ? x : 0);
+  const prestiges = Math.floor(n(meta.prestiges));
+  const funnel: ChamberStats = {
+    ...emptyChamberStats(),
+    runsStarted: prestiges + 1, runsCompleted: prestiges,
+    playSeconds: Math.max(0, n(lt.playSeconds) - n(run.playSeconds)), cashEarned: Math.max(0, n(lt.cashEarned) - n(run.cashEarned)),
+    hits: Math.max(0, n(lt.hits) - n(run.hits)), highestTier: Math.max(1, Math.floor(n(lt.highestTier)) || 1),
+    peakBalls: Math.floor(n(lt.peakBalls)), fastestSeconds: n(meta.fastestPrestigeSeconds), highestCoreReward: Math.floor(n(meta.highestCoreReward)),
+  };
+  const ranks = meta.skillRanks && typeof meta.skillRanks === 'object' ? meta.skillRanks : {};
+  const startTier = 1 + Math.floor(n(ranks.hs_tier));
+  const discovered = new Set<number>([1]);
+  for (const b of Array.isArray(old.balls) ? old.balls : []) if (b && Number.isInteger(b.tier) && b.tier >= 1) discovered.add(b.tier);
+  const top = Math.floor(n(lt.highestTier));
+  for (let t = startTier; t <= top; t++) discovered.add(t);
+  if (top >= 1) discovered.add(top);
+  return {
+    ...old, chamber: LEGACY_CHAMBER,
+    meta: { ...meta, chamberAccess: [DEFAULT_CHAMBER, LEGACY_CHAMBER], chamberStats: { [LEGACY_CHAMBER]: funnel }, discovered: [...discovered].sort((a, b) => a - b) },
+  };
+};
+
 const num = (x: unknown, d: number, min = 0, max = Number.MAX_VALUE): number =>
   typeof x === 'number' && Number.isFinite(x) ? Math.min(max, Math.max(min, x)) : d;
 const int = (x: unknown, d: number, min = 0, max = 1e9): number => Math.floor(num(x, d, min, max));
@@ -98,12 +135,12 @@ export function sanitizeMeta(raw: any): Meta {
     m.nodeSpent[id] = Number.isFinite(claimed) ? Math.min(hi, Math.max(lo, Math.floor(claimed))) : legacy;
   }
   const spent = totalSpent(m);
-  const earnedClaimed = int(r.lifetimeCoresEarned, 0, 0, 1e12);
+  const earnedClaimed = int(r.lifetimeCoresEarned, 0, 0, 1e15);
   m.lifetimeCoresEarned = Math.max(earnedClaimed, spent);
   m.lifetimeCoresSpent = spent; // authoritative: derived from ranks
-  m.cores = Math.min(int(r.cores, 0, 0, 1e12), m.lifetimeCoresEarned - spent);
+  m.cores = Math.min(int(r.cores, 0, 0, 1e15), m.lifetimeCoresEarned - spent);
   m.currentThreshold = num(r.currentThreshold, prestigeThresholdFor(m.prestiges), 1, 1e300);
-  m.highestCoreReward = int(r.highestCoreReward, 0, 0, 1e12);
+  m.highestCoreReward = int(r.highestCoreReward, 0, 0, 1e15);
   m.fastestPrestigeSeconds = num(r.fastestPrestigeSeconds, 0);
   m.bestRunEarnings = num(r.bestRunEarnings, 0);
   const hist: PrestigeRecord[] = [];
@@ -112,13 +149,28 @@ export function sanitizeMeta(raw: any): Meta {
       if (!h || typeof h !== 'object') continue;
       hist.push({
         n: int(h.n, 0, 0, 1e7), at: num(h.at, 0, 0, 1e15), durationSeconds: num(h.durationSeconds, 0), runEarnings: num(h.runEarnings, 0),
-        cores: int(h.cores, 0, 0, 1e12), highestTier: Math.max(1, int(h.highestTier, 1, 1, CONFIG.tiers.maxTier)),
+        cores: int(h.cores, 0, 0, 1e15), highestTier: Math.max(1, int(h.highestTier, 1, 1, CONFIG.tiers.maxTier)),
         peakBalls: int(h.peakBalls, 0, 0, 100000), peakRate: num(h.peakRate, 0),
         threshold: num(h.threshold, PRESTIGE.legacyThreshold, 1, 1e300),
+        ...(isChamberId(h.chamber) ? { chamber: h.chamber } : {}),
       });
     }
   }
   m.history = hist;
+  m.chamberAccess = Array.isArray(r.chamberAccess) ? [...new Set<string>(r.chamberAccess.filter(isChamberId))] : [];
+  const cs = r.chamberStats && typeof r.chamberStats === 'object' ? r.chamberStats : {};
+  for (const c of CHAMBERS) {
+    const o = cs[c.id];
+    if (!o || typeof o !== 'object') continue;
+    const d = emptyChamberStats();
+    m.chamberStats[c.id] = {
+      runsStarted: int(o.runsStarted, 0, 0, 1e9), runsCompleted: int(o.runsCompleted, 0, 0, 1e9), playSeconds: num(o.playSeconds, 0),
+      cashEarned: num(o.cashEarned, 0), hits: num(o.hits, 0), highestTier: int(o.highestTier, d.highestTier, 1, CONFIG.tiers.maxTier),
+      peakBalls: int(o.peakBalls, 0, 0, 100000), fastestSeconds: num(o.fastestSeconds, 0), highestCoreReward: int(o.highestCoreReward, 0, 0, 1e15),
+    };
+  }
+  const disc = Array.isArray(r.discovered) ? r.discovered : [];
+  for (const t of disc) if (typeof t === 'number') discoverTier(m, Math.floor(t));
   return m;
 }
 
@@ -127,6 +179,7 @@ export function sanitizeState(raw: any, now = Date.now()): GameState {
   if (!raw || typeof raw !== 'object') throw new SaveError('Save is not an object');
   const base = newState(now);
   const meta = sanitizeMeta(raw.meta);
+  const chamber = isChamberId(raw.chamber) ? raw.chamber : DEFAULT_CHAMBER;
   const capacity = CONFIG.balls.capacity + Math.round(SKILL_NODES.filter((n) => n.effect === 'ballCapacity').reduce((a, n) => a + n.effectPerRank * Math.min(meta.skillRanks[n.id] ?? 0, n.maxRank), 0));
 
   const balls: GameState['balls'] = [];
@@ -146,7 +199,7 @@ export function sanitizeState(raw: any, now = Date.now()): GameState {
   if (capped.length === 0) capped.push({ id: nextId++, tier: 1 }); // never leave the player ball-less
 
   let padLevels = Array.isArray(raw.padLevels) ? raw.padLevels.map((l: unknown) => int(l, 1, 1, 1000)) : [];
-  padLevels = padLevels.slice(0, PAD_SLOT_COUNT);
+  padLevels = padLevels.slice(0, getChamber(chamber).capacity);
   if (padLevels.length === 0) padLevels = [1];
 
   const upgrades = { ...base.upgrades };
@@ -165,6 +218,8 @@ export function sanitizeState(raw: any, now = Date.now()): GameState {
     showFps: typeof rs.showFps === 'boolean' ? rs.showFps : ds.showFps,
   };
 
+  for (const b of capped) discoverTier(meta, b.tier); // every owned ball has been obtained
+  if (!meta.chamberStats[chamber]) meta.chamberStats[chamber] = { ...emptyChamberStats(), runsStarted: 1 };
   const lifetime = sanitizeStats(raw.lifetime), run = sanitizeStats(raw.run);
   // lifetime totals can never be below the current run's (heals any inconsistent older save)
   for (const k of Object.keys(lifetime) as (keyof Stats)[]) lifetime[k] = Math.max(lifetime[k], run[k]);
@@ -172,6 +227,7 @@ export function sanitizeState(raw: any, now = Date.now()): GameState {
   const rr = raw.rate && typeof raw.rate === 'object' ? raw.rate : {};
   return {
     version: CONFIG.saveVersion,
+    chamber,
     cash: num(raw.cash, 0),
     balls: capped,
     nextBallId: nextId,
@@ -275,7 +331,7 @@ export function loadGame(storage: StorageLike, now = Date.now()): LoadResult {
       error = (e as Error).message;
     }
   }
-  return { state: newState(now), fresh: true, recoveredFromBackup: false, error };
+  return { state: freshState(now), fresh: true, recoveredFromBackup: false, error };
 }
 
 /** Writes the save, keeping the previous good save as a backup. Returns false on failure. */

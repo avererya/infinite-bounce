@@ -1,5 +1,29 @@
 # Changelog
 
+## 0.3.0 — Chamber expansion
+
+### Chambers (data in `src/physics/chambers.ts`)
+* **Nine chambers**, fully data-driven (outline, pad slots in purchase order, unlock count, description): The Box (default, unlocked from the start, 13 pads), The Funnel (the v0.2 chamber, 11 pads, after 1 Rebirth), The Bowl (3), The Hexagon (5), The Diamond (10), The Hourglass (15), The Tower (25), The Trapezoid (40), The Octagon (50). Unlocks count completed Rebirths and are permanent.
+* **Selection is part of Rebirth**: a picker on the Rebirth screen (free, applies to the next run, no switching mid-run, locked chambers visible with their unlock requirement, NEW marker on chambers the coming Rebirth unlocks). Machine screen shows the current chamber's name.
+* **Per-chamber statistics** (runs, play time, cash, hits, highest tier, peak balls, fastest Rebirth, highest Core reward) on the Stats screen.
+* Existing saves are moved to **The Funnel** and keep the active run; The Box is available to them as soon as they Rebirth (`meta.chamberAccess`).
+
+### Balls
+* **25 ball tiers**, value `3^(tier-1)`, each with a name and a visual identity that does not depend on colour alone (pattern, rings, orbiting sparks, trail). Tier 25 (Infinity) cannot merge. Tiers 1–8 keep their v0.2 names.
+* **Ball Collection** screen (More → Ball Collection): permanent discovery of every tier reached by merging or Starting Tier.
+
+### Permanent upgrades
+* **Starting Tier now has 12 ranks.** Ranks 1–3 keep 50 / 250 / 1,250 Cores; each later rank costs 4× the previous (rank 12 total ≈ 436.9M Cores). The 3× / 4× / 5× candidates are compared in `docs/prestige-sim.md` and `docs/ECONOMY.md`.
+
+### Economy recalibration
+* First Rebirth threshold base **$15M → $5M** (growth 1.02^n unchanged) and a **$10 new-game grant** (only for fresh saves; `CONFIG.newGame.startingCash`) because the Box starts roughly 3× slower than the Funnel. See `docs/ECONOMY.md` ("Deviations"). Ball $10×1.25^n, merge $50×1.45^n and first extra pad $100 are unchanged. Migrated players keep the threshold stored for their active run.
+
+### Save version 5 → 6
+* New `meta.discovered`, `meta.chamberAccess`, `meta.chamberStats`, run chamber id. Migration from any older version; pad levels are kept by slot index.
+
+### Tooling / docs
+* Per-chamber physics measurement (`npm run measure`, `docs/physics-measurements.txt`, `src/core/measured.ts` keyed by chamber), `npm run chamber-report` (`docs/chambers.md`), chamber-aware `prestige-sim` / `casual-sim`, `scripts/v030-check.ts` browser flows. 271 tests. Cache `infinite-bounce-v0.3.0`.
+
 ## 0.2.3 — Economy & Core refinement
 
 ### Core bonus (the central change)

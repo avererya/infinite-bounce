@@ -1,4 +1,5 @@
 import { CONFIG, PRESTIGE, UPGRADE_IDS, type UpgradeId } from './config';
+import { DEFAULT_CHAMBER } from '../physics/chambers';
 
 export interface BallData { id: number; tier: number }
 
@@ -48,6 +49,26 @@ export interface PrestigeRecord {
   peakRate: number;
   /** Rebirth threshold that applied to this run (older records predate the growing schedule: fixed base) */
   threshold: number;
+  /** chamber the run was played in (absent in records made before v0.3, which were all Funnel runs) */
+  chamber?: string;
+}
+
+/** Career statistics of one chamber (completed runs only; the active run is added on display). */
+export interface ChamberStats {
+  runsStarted: number;
+  runsCompleted: number;
+  playSeconds: number;
+  cashEarned: number;
+  hits: number;
+  highestTier: number;
+  peakBalls: number;
+  /** seconds; 0 = no completed Rebirth here yet */
+  fastestSeconds: number;
+  highestCoreReward: number;
+}
+
+export function emptyChamberStats(): ChamberStats {
+  return { runsStarted: 0, runsCompleted: 0, playSeconds: 0, cashEarned: 0, hits: 0, highestTier: 1, peakBalls: 0, fastestSeconds: 0, highestCoreReward: 0 };
 }
 
 /** Permanent (cross-run) progression. Never reset by Rebirth. */
@@ -69,14 +90,22 @@ export interface Meta {
   currentThreshold: number;
   /** most recent runs, newest last, bounded by PRESTIGE.historyMax */
   history: PrestigeRecord[];
+  /** chambers granted outside the Rebirth-count rule (pre-v0.3 saves keep the Funnel they were playing in) */
+  chamberAccess: string[];
+  /** per-chamber career statistics (completed runs) */
+  chamberStats: Record<string, ChamberStats>;
+  /** ball tiers the player has ever obtained (ascending, unique) */
+  discovered: number[];
 }
 
 export function newMeta(): Meta {
-  return { cores: 0, lifetimeCoresEarned: 0, lifetimeCoresSpent: 0, prestiges: 0, highestCoreReward: 0, fastestPrestigeSeconds: 0, bestRunEarnings: 0, skillRanks: {}, nodeSpent: {}, currentThreshold: PRESTIGE.threshold, history: [] };
+  return { cores: 0, lifetimeCoresEarned: 0, lifetimeCoresSpent: 0, prestiges: 0, highestCoreReward: 0, fastestPrestigeSeconds: 0, bestRunEarnings: 0, skillRanks: {}, nodeSpent: {}, currentThreshold: PRESTIGE.threshold, history: [], chamberAccess: [], chamberStats: {}, discovered: [1] };
 }
 
 export interface GameState {
   version: number;
+  /** chamber of the CURRENT run (fixed until the next Rebirth) */
+  chamber: string;
   cash: number;
   balls: BallData[];
   nextBallId: number;
@@ -117,14 +146,17 @@ export function defaultSettings(): Settings {
   return { trails: true, floatingText: true, reducedEffects: false, showFps: false };
 }
 
-export function newState(now = Date.now()): GameState {
+export function newState(now = Date.now(), cash = 0): GameState {
   const upgrades = {} as Record<UpgradeId, number>;
   for (const id of UPGRADE_IDS) upgrades[id] = 0;
   const balls: BallData[] = [];
   for (let i = 0; i < CONFIG.balls.startingBalls; i++) balls.push({ id: i + 1, tier: 1 });
+  const meta = newMeta();
+  meta.chamberStats[DEFAULT_CHAMBER] = { ...emptyChamberStats(), runsStarted: 1 };
   return {
     version: CONFIG.saveVersion,
-    cash: 0,
+    chamber: DEFAULT_CHAMBER,
+    cash,
     balls,
     nextBallId: CONFIG.balls.startingBalls + 1,
     ballsPurchased: 0,
@@ -137,7 +169,7 @@ export function newState(now = Date.now()): GameState {
     lastActive: now,
     lastOfflineClaim: 0,
     settings: defaultSettings(),
-    meta: newMeta(),
+    meta,
     flags: defaultFlags(),
   };
 }
@@ -145,3 +177,6 @@ export function newState(now = Date.now()): GameState {
 export function cloneState(s: GameState): GameState {
   return JSON.parse(JSON.stringify(s)) as GameState;
 }
+
+/** the state of a brand-new game (includes the one-time new-game cash grant) */
+export function freshState(now = Date.now()): GameState { return newState(now, CONFIG.newGame.startingCash); }
