@@ -1,5 +1,5 @@
 /**
- * Double Hit — EVALUATION PROTOTYPE ONLY (v0.3.1). Not wired into the game.
+ * Double Hit — EVALUATION PROTOTYPE (v0.3.1), kept only for the v0.3.1 regression tests. The shipped implementation (v0.3.2) is in src/core/economy.ts (chance, expectation), src/core/actions.ts (recordHit, rollDoubleHit) and src/game.ts.
  *
  * Definition used for the benchmark: every qualifying pad hit (after the existing speed, per-pad cooldown and cross-pad rules) pays
  * out once as before; with probability p it pays the SAME amount a second time ("echo"). It is an economic effect, not a second

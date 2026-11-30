@@ -5,8 +5,11 @@ export interface BallData { id: number; tier: number }
 
 export interface Stats {
   cashEarned: number;
+  /** qualifying PHYSICAL pad collisions (a Double Hit does not add a second one) */
   hits: number;
   crits: number;
+  /** collisions whose payout was duplicated by Double Hit (v0.3.2) */
+  doubleHits: number;
   ballsBought: number;
   padsBought: number;
   padUpgrades: number;
@@ -131,13 +134,15 @@ export interface GameState {
 export interface Flags {
   /** the first-merge tip was shown and dismissed (or the player merged on their own) */
   mergeTutorialSeen: boolean;
+  /** one-time message shown after loading a migrated save (v0.3.2 Bounce Power → Gravity); cleared once shown */
+  notice?: string;
 }
 
 export function defaultFlags(): Flags { return { mergeTutorialSeen: false }; }
 
 export function emptyStats(): Stats {
   return {
-    cashEarned: 0, hits: 0, crits: 0, ballsBought: 0, padsBought: 0, padUpgrades: 0,
+    cashEarned: 0, hits: 0, crits: 0, doubleHits: 0, ballsBought: 0, padsBought: 0, padUpgrades: 0,
     upgradesBought: 0, merges: 0, playSeconds: 0, highestTier: 1, biggestHit: 0, peakBalls: 0, peakRate: 0,
   };
 }

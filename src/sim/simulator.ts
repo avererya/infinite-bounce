@@ -3,27 +3,24 @@ import {
   nextBallCost, nextPadCost, nextUpgradeCost, padsFull, upgradeAtMax, upgradePad,
 } from '../core/actions';
 import { CONFIG, UPGRADE_IDS, tierValue } from '../core/config';
-import { expectedCritFactor, hitMultiplier, nextMergeCost, padMultiplier, pricePadUpgrade } from '../core/economy';
+import { expectedCritFactor, expectedDoubleHitFactor, hitMultiplier, nextMergeCost, padMultiplier, pricePadUpgrade, stateGravityMultiplier } from '../core/economy';
 import { cloneState, freshState, type GameState } from '../core/state';
-import { hitsPerSecond, slotShare } from './hitmodel';
+import { gravityHitFactor, hitsPerSecond, slotShare } from './hitmodel';
 
-/** Expected cash/second for a state using the measured physics hit model and the shared economy formulas. */
+/**
+ * Expected cash/second for a state using the measured physics hit model and the shared economy formulas.
+ * Gravity changes the hit RATE (measured factor table, src/core/measured-gravity.ts); crits and Double Hit change the expected PAYOUT.
+ */
 export function incomeRate(s: GameState): number {
   const n = s.balls.length, p = s.padLevels.length;
   if (n === 0 || p === 0) return 0;
-  const hps = hitsPerSecond(n, p, s.chamber) * bouncePowerHitFactor(s);
-  const meanBall = s.balls.reduce((a, b) => a + tierValue(b.tier), 0) / n;
+  const hps = hitsPerSecond(n, p, s.chamber) * gravityHitFactor(stateGravityMultiplier(s), n, s.chamber);
+  let sum = 0;
+  for (const b of s.balls) sum += tierValue(b.tier);
+  const meanBall = sum / n;
   const share = slotShare(p, s.chamber);
   const padMean = share.reduce((a, sh, i) => a + sh * padMultiplier(s.padLevels[i]), 0);
-  return hps * meanBall * padMean * hitMultiplier(s) * expectedCritFactor(s);
-}
-
-/**
- * Bounce Power effect on the hit rate. v0.2.2 assumed +0.5 × (power − 1); the v0.2.3 benchmark (docs/bounce-power.md)
- * measured −23 % … +8 % depending on pads and balls (negative with few pads), so the simulator now treats it as neutral.
- */
-function bouncePowerHitFactor(_s: GameState): number {
-  return 1;
+  return hps * meanBall * padMean * hitMultiplier(s) * expectedCritFactor(s) * expectedDoubleHitFactor(s);
 }
 
 export type Action = { kind: string; run: () => boolean };
@@ -155,7 +152,14 @@ function roi(): Strategy {
       let best: Cand | null = null;
       for (const c of cands) if (c.gain > 0 && (!best || c.gain / c.cost > best.gain / best.cost)) best = c;
       if (!best) return false;
-      return s.cash >= best.cost ? best.buy() : false;
+      if (s.cash >= best.cost) return best.buy();
+      // v0.3.2: do not idle for a far-away best-ratio item while something affordable still pays back (waits at most 60 s of income)
+      if (best.cost - s.cash > base * 60) {
+        let alt: Cand | null = null;
+        for (const c of cands) if (c.gain > 0 && c.cost <= s.cash && (!alt || c.gain / c.cost > alt.gain / alt.cost)) alt = c;
+        if (alt) return alt.buy();
+      }
+      return false;
     },
   };
 }
@@ -173,6 +177,8 @@ export interface Milestones {
   firstUpgrade?: number; firstBall?: number; firstPad?: number; firstMerge?: number; balls10?: number; balls20?: number;
   tier3?: number; tier4?: number; tier5?: number; tier6?: number; tier7?: number; tier8?: number;
   balls50?: number; allPads?: number; earned1M?: number;
+  /** v0.3.2 */
+  firstRegular?: number; firstGravity?: number; firstDoubleHit?: number;
 }
 
 export interface Sample {
@@ -208,6 +214,9 @@ export function simulate(strategy: Strategy, seconds = 7200, dt = 1, state: Game
     while (guard++ < 500 && strategy.step(s)) { /* spend */ }
     const mark = (k: keyof Milestones, cond: boolean) => { if (cond && ms[k] === undefined) ms[k] = t; };
     mark('firstUpgrade', s.run.upgradesBought + s.run.padUpgrades > 0);
+    mark('firstRegular', s.run.upgradesBought > 0);
+    mark('firstGravity', s.upgrades.gravity > 0);
+    mark('firstDoubleHit', s.upgrades.doubleHit > 0);
     mark('firstBall', s.run.ballsBought > 0);
     mark('firstPad', s.run.padsBought > 0);
     mark('firstMerge', s.run.merges > 0);

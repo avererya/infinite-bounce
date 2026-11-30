@@ -118,12 +118,12 @@ describe('v0.2.3 early purchase prices', () => {
     expect(s.ballsPurchased).toBe(0);
     expect(priceBall(s)).toBe(10);
   });
-  it('merge price is ceil(50 × 1.45^merges), tier-independent, resets with Rebirth', () => {
-    expect(mergeCost(0)).toBe(50); expect(mergeCost(1)).toBe(Math.ceil(50 * 1.45));
-    expect(mergeCost(5)).toBe(Math.ceil(50 * Math.pow(1.45, 5)));
+  it('merge price is ceil(base × 1.45^merges) (base $25 since v0.3.2), tier-independent, resets with Rebirth', () => {
+    expect(mergeCost(0)).toBe(25); expect(mergeCost(1)).toBe(Math.ceil(25 * 1.45));
+    expect(mergeCost(5)).toBe(Math.ceil(25 * Math.pow(1.45, 5)));
     const s = newState(0);
     s.cash = 1e6; s.balls = [{ id: 1, tier: 3 }, { id: 2, tier: 3 }, { id: 3, tier: 1 }, { id: 4, tier: 1 }]; s.nextBallId = 5;
-    expect(nextMergeCost(s)).toBe(50);
+    expect(nextMergeCost(s)).toBe(25);
     expect(mergeBest(s)!.tier).toBe(4); // highest eligible pair (T3+T3 -> T4) first
     expect(s.runMergeCount).toBe(1); expect(nextMergeCost(s)).toBe(mergeCost(1));
     expect(mergeTier(s, 2)).toBeNull(); // no pair -> no charge

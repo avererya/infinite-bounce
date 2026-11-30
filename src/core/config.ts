@@ -64,8 +64,8 @@ export const CONFIG = {
   /** a brand-new save begins with this much cash (v0.3: a lone ball in The Box earns ≈ 0.1 $/s, so without it the first extra ball takes minutes) */
   newGame: { startingCash: 10 },
   /** app version (keep in sync with package.json and public/sw.js; a test enforces this) */
-  appVersion: '0.3.1',
-  saveVersion: 6,
+  appVersion: '0.3.2',
+  saveVersion: 7,
   saveKey: 'infinite-bounce:save',
   backupKey: 'infinite-bounce:save.bak',
 
@@ -92,8 +92,9 @@ export const CONFIG = {
      *   ceil(baseCost × costGrowth^runMergeCount × (1 − Merge Discount))
      * runMergeCount = successful merges this run (reset by Rebirth). Chosen by simulation, see docs/ECONOMY.md.
      * The minimum price (MIN_PRICE, $1) always applies; baseCost 0 ≈ free merging.
+     * v0.3.2: first merge $50 → $25 (growth unchanged), so merging is introduced within the first minutes.
      */
-    baseCost: 50,
+    baseCost: 25,
     costGrowth: 1.45,
   },
 
@@ -131,11 +132,19 @@ export const CONFIG = {
       baseCost: 900, costGrowth: 7.5, maxLevel: Infinity,
       perLevel: 0.25,
     },
-    bouncePower: {
-      name: 'Bounce Power',
-      desc: 'Energized pad bounces kick harder (safe limits apply).',
-      baseCost: 90, costGrowth: 4.5, maxLevel: 20,
+    gravity: {
+      name: 'Gravity',
+      desc: 'Stronger gravity: balls fall faster and strike pads more often.',
+      baseCost: 400, costGrowth: 3.5, maxLevel: 10,
+      /** +5 % of baseline gravitational acceleration per rank (adds to the permanent Gravity node, see gravityMultiplier) */
       perLevel: 0.05,
+    },
+    doubleHit: {
+      name: 'Double Hit',
+      desc: 'Chance that a pad hit pays out twice.',
+      baseCost: 150, costGrowth: 3.5, maxLevel: 50,
+      /** +1 percentage point of Double Hit chance per rank */
+      perLevel: 0.01,
     },
     critChance: {
       name: 'Critical Chance',
@@ -198,9 +207,17 @@ export const CONFIG = {
     crossPadCooldown: 0.05,
     /** minimum approach speed (px/s) for a contact to count as a hit */
     minHitSpeed: 60,
-    /** safe bounce power multiplier clamp */
-    /** total bounce power (regular upgrade + skill tree, additive) is clamped here; physics also clamps speed */
+    /**
+     * pad-kick multiplier clamp. v0.3.2: Bounce Power was replaced by Gravity, so the game always kicks at ×1; the knob stays for
+     * the physics experiments (scripts/bounce-*.ts) that compare against the old upgrade.
+     */
     maxBouncePower: 2.5,
+    /**
+     * v0.3.2 compatibility adjustment (docs/gravity-compat.md): the energized pad kick scales with (gravity multiplier)^this, so a kicked
+     * ball rises to the SAME height at every gravity (0.5 = √g). Without it crowded machines in The Tower lose up to 55 % income at ×1.75
+     * (pile-ups); with it no measured cell is below ×1.00. Applies only to the kick, never to the speed clamp.
+     */
+    gravityKickExponent: 0.5,
     /**
      * v0.3.1 minimum rebound energy: a ball landing on an upward-facing floor surface (ordinary floor, slope or pad, selected by the
      * surface normal) leaves it with at least the speed that lifts it `minReboundFraction` of the chamber height. Stronger rebounds are

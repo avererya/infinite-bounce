@@ -15,7 +15,7 @@ import { liveChamberStats, padCapacity } from '../core/chamberlogic';
 import { RebirthView } from './rebirth';
 import { SkillTreeView } from './skilltree';
 import { BRANCH_INFO } from '../core/skillconfig';
-import { NODE_BY_ID, coreIncomeMultiplier, previewPurchase, rankCost, rankOf, treeUnlocked, totalRanksPurchased } from '../core/skills';
+import { NODE_BY_ID, coreIncomeMultiplier, previewPurchase, rankCost, rankOf, skillEffects, treeUnlocked, totalRanksPurchased } from '../core/skills';
 import { prestigeEligible, type PrestigeResult } from '../core/prestige';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -106,7 +106,27 @@ export class UI {
     $('modal').classList.remove('hidden');
     bind?.($('modal-body'));
   }
-  closeModal() { $('modal').classList.add('hidden'); }
+  closeModal() {
+    $('modal').classList.add('hidden');
+    const next = this.noticeQueue.shift();
+    if (next) this.showNotice(next);
+  }
+
+  private noticeQueue: string[] = [];
+  /** one-time messages stored in the save (e.g. the v0.3.2 Bounce Power → Gravity migration); shown once, then cleared */
+  checkNotice() {
+    const f = this.game.state.flags;
+    if (!f.notice) return;
+    const msg = f.notice;
+    delete f.notice;
+    this.game.persist();
+    if (!$('modal').classList.contains('hidden')) this.noticeQueue.push(msg); else this.showNotice(msg);
+  }
+  private showNotice(msg: string) {
+    const esc = msg.replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' })[c]!);
+    this.modal(`<h3>Update 0.3.2</h3><p>${esc}</p><div class="btns"><button class="btn primary" id="n-ok" style="flex:1">OK</button></div>`,
+      (root) => root.querySelector('#n-ok')!.addEventListener('click', () => this.closeModal()));
+  }
 
   showOffline(r: OfflineReport) {
     this.modal(`
@@ -175,7 +195,17 @@ export class UI {
   }
 
   private fmtEffect(id: UpgradeId, v: number): string {
-    return id === 'critChance' ? `${(v * 100).toFixed(0)}%` : `×${formatNumber(v)}`;
+    if (id === 'critChance') return `${(v * 100).toFixed(0)}%`;
+    if (id === 'doubleHit') return `${(v * 100).toFixed(0)}% chance`;
+    if (id === 'gravity') return `×${v.toFixed(2)} gravity`;
+    return `×${formatNumber(v)}`;
+  }
+
+  /** permanent skill bonus already folded into the shown effect (Gravity only) */
+  private permNote(id: UpgradeId): string {
+    if (id !== 'gravity') return '';
+    const add = skillEffects(this.game.state.meta).gravityAdd;
+    return add > 0 ? ` <span class="perm">(incl. +${Math.round(add * 100)}% permanent)</span>` : '';
   }
 
   private refreshUpgrades() {
@@ -184,9 +214,9 @@ export class UI {
       const els = this.upgradeEls.get(id)!;
       const lvl = s.upgrades[id];
       const max = CONFIG.upgrades[id].maxLevel;
-      els.lv.textContent = `Lv ${lvl}${Number.isFinite(max) ? ` / ${max}` : ''}`;
+      els.lv.textContent = `Rank ${lvl}${Number.isFinite(max) ? ` / ${max}` : ''}`;
       if (upgradeAtMax(s, id)) {
-        els.fx.innerHTML = `Now <b>${this.fmtEffect(id, upgradeEffectValue(id, lvl, s))}</b> · MAX`;
+        els.fx.innerHTML = `Now <b>${this.fmtEffect(id, upgradeEffectValue(id, lvl, s))}</b> · MAX${this.permNote(id)}`;
         els.btn.disabled = true; els.btn.innerHTML = 'MAX';
         continue;
       }
@@ -194,7 +224,7 @@ export class UI {
       const label = this.bulk === 'max' ? bulkUpgradeQuote(s, id, 'max') : q;
       const shown = this.bulk === 'max' && label.levels === 0 ? { levels: 1, cost: nextUpgradeCost(s, id) } : label;
       const nextLvl = lvl + shown.levels;
-      els.fx.innerHTML = `Now <b>${this.fmtEffect(id, upgradeEffectValue(id, lvl, s))}</b> → Next <b>${this.fmtEffect(id, upgradeEffectValue(id, nextLvl, s))}</b>`;
+      els.fx.innerHTML = `Now <b>${this.fmtEffect(id, upgradeEffectValue(id, lvl, s))}</b> → Next <b>${this.fmtEffect(id, upgradeEffectValue(id, nextLvl, s))}</b>${this.permNote(id)}`;
       els.btn.disabled = s.cash < shown.cost;
       els.btn.innerHTML = `${formatMoney(shown.cost)}<small>+${shown.levels} level${shown.levels === 1 ? '' : 's'}</small>`;
     }
@@ -203,7 +233,7 @@ export class UI {
   // ---------- stats / settings ----------
   private statRows(st: Stats): string {
     const row = (k: string, v: string) => `<div class="row"><span>${k}</span><b>${v}</b></div>`;
-    return row('Cash earned', formatMoney(st.cashEarned)) + row('Pad hits', formatNumber(st.hits)) + row('Critical hits', formatNumber(st.crits)) +
+    return row('Cash earned', formatMoney(st.cashEarned)) + row('Pad hits', formatNumber(st.hits)) + row('Critical hits', formatNumber(st.crits)) + row('Double Hits', formatNumber(st.doubleHits)) +
       row('Biggest hit', formatMoney(st.biggestHit)) + row('Balls purchased', formatNumber(st.ballsBought)) + row('Pads purchased', formatNumber(st.padsBought)) +
       row('Pad upgrades', formatNumber(st.padUpgrades)) + row('Upgrades bought', formatNumber(st.upgradesBought)) + row('Merges', formatNumber(st.merges)) +
       row('Highest tier', tierDef(st.highestTier).name) + row('Time played', formatDuration(st.playSeconds));
@@ -305,6 +335,7 @@ export class UI {
         ta.classList.add('hidden'); body.querySelector('#s-import-row')!.classList.add('hidden');
         this.toast('Save imported');
         this.settingsBuilt = false; this.refresh();
+        this.checkNotice();
       } catch (e) {
         this.toast(e instanceof SaveError ? `Import failed: ${e.message}` : 'Import failed');
       }

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { CONFIG, tierDef, tierValue } from '../src/core/config';
 import {
   ballCost, ballValueMult, critChance, critMultiplier, getModifiers, hitValue, padCost, padMultiplier, padUpgradeCost, upgradeCost,
-  bouncePowerMult, padEfficiencyMult,
+  gravityMultiplier, doubleHitChance, padEfficiencyMult,
 } from '../src/core/economy';
 import { newState } from '../src/core/state';
 
@@ -82,8 +82,9 @@ describe('upgrade effects', () => {
     expect(critMultiplier(0)).toBe(2);
   });
   it('crit chance is capped', () => { expect(critChance(10_000)).toBe(CONFIG.crit.maxChance); });
-  it('bounce power is capped to the safe maximum', () => {
-    expect(bouncePowerMult(0)).toBe(1);
-    expect(bouncePowerMult(1e6)).toBe(CONFIG.physics.maxBouncePower);
+  it('gravity is 1 + 5% per regular and per permanent rank; double hit is 1 pp per rank', () => {
+    expect(gravityMultiplier(0)).toBe(1);
+    expect(gravityMultiplier(10, 0.25)).toBeCloseTo(1.75);
+    expect(doubleHitChance(50)).toBeCloseTo(0.5);
   });
 });

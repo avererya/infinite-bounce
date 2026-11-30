@@ -9,7 +9,7 @@ export type Timing = 'immediate' | 'nextRun';
 export type EffectKey =
   | 'ballValue' | 'padIncome' | 'critChance' | 'critPower' | 'globalIncome' | 'coreRewards'
   | 'startCash' | 'startBalls' | 'startPads' | 'startTier' | 'startPadLevel' | 'freeUpgrades'
-  | 'ballCapacity' | 'ballDiscount' | 'padDiscount' | 'bouncePower' | 'mergeDiscount' | 'upgradeDiscount'
+  | 'ballCapacity' | 'ballDiscount' | 'padDiscount' | 'gravity' | 'mergeDiscount' | 'upgradeDiscount'
   | 'offlineEfficiency' | 'offlineDuration' | 'idleMastery'
   | 'none';
 
@@ -74,16 +74,49 @@ function chain(
 }
 
 /**
- * Starting Tier (v0.3): 12 ranks, rank r starts every ball at tier r + 1. Ranks 1–3 keep their v0.2.2 prices (50 / 250 / 1,250);
- * each later rank costs START_TIER_GROWTH × the previous one (candidate growth 3× / 4× / 5× compared in docs/ECONOMY.md).
+ * Starting Tier: rank r starts every starting ball at tier r + 1.
+ * v0.3: 12 ranks — ranks 1–3 keep their v0.2.2 prices (50 / 250 / 1,250), each later rank costs 4× the previous one.
+ * v0.3.2: 20 ranks (up to Antimatter, tier 21). Ranks 1–12 keep their exact prices; ranks 13–20 grow by START_TIER_TAIL_GROWTH per
+ * rank (2× / 3× / 4× compared in docs/v032-prices.md).
  */
 export const START_TIER_GROWTH = 4;
-export const START_TIER_RANKS = 12;
-export const START_TIER_COSTS: number[] = (() => {
+export const START_TIER_TAIL_GROWTH = 4;
+export const START_TIER_LEGACY_RANKS = 12;
+export const START_TIER_RANKS = 20;
+export function startTierCosts(tailGrowth = START_TIER_TAIL_GROWTH, ranks = START_TIER_RANKS): number[] {
   const c = [50, 250, 1250];
-  while (c.length < START_TIER_RANKS) c.push(Math.ceil(c[c.length - 1] * START_TIER_GROWTH));
+  while (c.length < START_TIER_LEGACY_RANKS) c.push(Math.ceil(c[c.length - 1] * START_TIER_GROWTH));
+  while (c.length < ranks) c.push(Math.ceil(c[c.length - 1] * tailGrowth));
   return c;
-})();
+}
+export const START_TIER_COSTS: number[] = startTierCosts();
+
+/**
+ * Starting Balls: rank r adds r balls to the single default starting ball.
+ * v0.2.2–v0.3.1: 10 ranks at ceil(3 × 1.85^rank). v0.3.2: 49 ranks (50 starting balls). Ranks 1–10 keep their exact prices; later ranks
+ * follow a staged curve (see startBallsCosts and docs/v032-prices.md).
+ */
+export const START_BALLS_LEGACY_RANKS = 10;
+export const START_BALLS_RANKS = 49;
+export interface StartBallsCurve { id: string; label: string; stages: Array<{ upTo: number; growth: number }> }
+export const START_BALLS_CURVES: StartBallsCurve[] = [
+  { id: 'continue', label: 'continue ×1.85 per rank', stages: [{ upTo: 49, growth: 1.85 }] },
+  { id: 'steeper', label: '×2.2 per rank from rank 11', stages: [{ upTo: 49, growth: 2.2 }] },
+  { id: 'staged', label: 'staged: ×1.85 to rank 20, ×2.0 to 31, ×2.4 to 49', stages: [{ upTo: 20, growth: 1.85 }, { upTo: 31, growth: 2.0 }, { upTo: 49, growth: 2.4 }] },
+];
+export const START_BALLS_CURVE = 'staged';
+export function startBallsCosts(curveId = START_BALLS_CURVE, ranks = START_BALLS_RANKS): number[] {
+  const curve = START_BALLS_CURVES.find((c) => c.id === curveId) ?? START_BALLS_CURVES[0];
+  const c: number[] = [];
+  for (let r = 0; r < START_BALLS_LEGACY_RANKS; r++) c.push(Math.ceil(3 * Math.pow(1.85, r))); // the exact v0.2.2–v0.3.1 prices
+  while (c.length < ranks) {
+    const rank = c.length + 1; // the rank being priced (1-based)
+    const g = (curve.stages.find((st) => rank <= st.upTo) ?? curve.stages[curve.stages.length - 1]).growth;
+    c.push(Math.ceil(c[c.length - 1] * g));
+  }
+  return c;
+}
+export const START_BALLS_COSTS: number[] = startBallsCosts();
 
 export const ROOT_ID = 'rebirth';
 
@@ -107,7 +140,7 @@ export const SKILL_NODES: SkillNodeDef[] = [
   // ---------------- B: Head Start (blue) ----------------
   ...chain('headstart', [
     { id: 'hs_cash', name: 'Starting Cash', desc: 'Begin each new run with extra cash.', maxRank: 10, baseCost: 1, effectPerRank: 100, effect: 'startCash', unit: 'cash', icon: '$', timing: 'nextRun' },
-    { id: 'hs_balls', name: 'Starting Balls', desc: 'Begin each new run with extra balls.', maxRank: 10, baseCost: 3, effectPerRank: 1, effect: 'startBalls', unit: 'flat', icon: '◉', timing: 'nextRun' },
+    { id: 'hs_balls', name: 'Starting Balls', desc: 'Begin each new run with extra balls (they start at your Starting Tier).', maxRank: START_BALLS_RANKS, baseCost: 3, costs: START_BALLS_COSTS, effectPerRank: 1, effect: 'startBalls', unit: 'flat', icon: '◉', timing: 'nextRun' },
     { id: 'hs_pads', name: 'Starting Pads', desc: 'Begin each new run with extra active pads.', maxRank: 5, baseCost: 5, effectPerRank: 1, effect: 'startPads', unit: 'flat', icon: '▭', timing: 'nextRun' },
     { id: 'hs_tier', name: 'Starting Tier', desc: 'Every starting ball begins at a higher tier.', maxRank: START_TIER_RANKS, baseCost: 10, costs: START_TIER_COSTS, effectPerRank: 1, effect: 'startTier', unit: 'tier', icon: '▲', timing: 'nextRun' },
     { id: 'hs_padlvl', name: 'Starting Pad Level', desc: 'Every starting pad begins at a higher level.', maxRank: 3, baseCost: 15, costs: [75, 375, 1875], effectPerRank: 1, effect: 'startPadLevel', unit: 'level', icon: '⇧', timing: 'nextRun' },
@@ -119,7 +152,8 @@ export const SKILL_NODES: SkillNodeDef[] = [
     { id: 'eng_cap', name: 'Ball Capacity', desc: 'More simultaneous balls in the chamber.', maxRank: 5, baseCost: 1, effectPerRank: 10, effect: 'ballCapacity', unit: 'flat', icon: '▦' },
     { id: 'eng_ball', name: 'Ball Discount', desc: 'Cheaper ball purchases.', maxRank: 10, baseCost: 3, effectPerRank: 0.03, effect: 'ballDiscount', unit: 'pct', icon: '%' },
     { id: 'eng_pad', name: 'Pad Discount', desc: 'Cheaper new pads.', maxRank: 10, baseCost: 5, effectPerRank: 0.03, effect: 'padDiscount', unit: 'pct', icon: '≡' },
-    { id: 'eng_bounce', name: 'Bounce Power', desc: 'Stronger energized pad bounces (safe limits apply).', maxRank: 5, baseCost: 8, effectPerRank: 0.05, effect: 'bouncePower', unit: 'pct', icon: '≋' },
+    // v0.3.2: was Bounce Power. Same id, prerequisites, prices and ranks; each rank now adds +5 % of baseline gravity (stacks with the regular upgrade)
+    { id: 'eng_bounce', name: 'Gravity', desc: 'Permanently stronger gravity: +5% of base gravity per rank, added to the regular Gravity upgrade.', maxRank: 5, baseCost: 8, effectPerRank: 0.05, effect: 'gravity', unit: 'pct', icon: '↓' },
     { id: 'eng_merge', name: 'Merge Discount', desc: 'Cheaper merges.', maxRank: 10, baseCost: 15, effectPerRank: 0.05, effect: 'mergeDiscount', unit: 'pct', icon: '⊕' },
     { id: 'eng_upg', name: 'Upgrade Discount', desc: 'Cheaper regular and pad upgrades.', maxRank: 10, baseCost: 25, effectPerRank: 0.03, effect: 'upgradeDiscount', unit: 'pct', icon: '⚙' },
   ]),

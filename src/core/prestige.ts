@@ -3,6 +3,7 @@ import { ballCapacity } from './economy';
 import { coreIncomeMultiplier, skillEffects } from './skills';
 import { emptyStats, type GameState, type PrestigeRecord } from './state';
 import { DEFAULT_CHAMBER, isChamberId } from '../physics/chambers';
+import { addAmount } from './numeric';
 import { chamberUnlocked, discoverTier, padCapacity, recordCompletedRun, statsFor } from './chamberlogic';
 
 /** Rebirth (prestige) rules. Pure functions over GameState; the UI/game layer only calls these. */
@@ -106,8 +107,8 @@ export function performPrestige(s: GameState, now: number, expectedPrestiges?: n
   const threshold = currentThreshold(s);
 
   // 1-4: award
-  m.cores += cores; // passive bonus follows the AVAILABLE balance
-  m.lifetimeCoresEarned += cores;
+  m.cores = addAmount(m.cores, cores); // passive bonus follows the AVAILABLE balance
+  m.lifetimeCoresEarned = addAmount(m.lifetimeCoresEarned, cores);
   m.prestiges += 1;
   m.currentThreshold = prestigeThresholdFor(m.prestiges); // the new schedule applies to the NEXT run
   m.highestCoreReward = Math.max(m.highestCoreReward, cores);

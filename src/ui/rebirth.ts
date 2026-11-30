@@ -145,7 +145,7 @@ export class RebirthView {
   private loadoutHtml(): string {
     const lo = startingLoadout(this.game.state, this.chosen());
     const parts: string[] = [];
-    parts.push(`${lo.ballCount} × ${tierDef(lo.ballTier).name} ball${lo.ballCount === 1 ? '' : 's'}`);
+    parts.push(`${lo.ballCount} × ${tierDef(lo.ballTier).name} (tier ${lo.ballTier}) ball${lo.ballCount === 1 ? '' : 's'}`);
     parts.push(`${lo.padCount} pad${lo.padCount === 1 ? '' : 's'} at level ${lo.padLevel}`);
     if (lo.cash > 0) parts.push(`${formatMoney(lo.cash)} starting cash`);
     if (lo.freeUpgradeLevel > 0) parts.push(`+${lo.freeUpgradeLevel} free level${lo.freeUpgradeLevel === 1 ? '' : 's'} in every cash upgrade`);
@@ -190,7 +190,7 @@ export class RebirthView {
         <span>Rebirth #</span><span>${r.prestigeNumber}</span>
         <span>Next requirement</span><span>${formatMoney(r.nextThreshold)}</span>
         <span>New chamber</span><span>${getChamber(r.chamber).name}</span>
-        <span>New run</span><span>${lo.ballCount} × ${tierDef(lo.ballTier).name}, ${lo.padCount} pad${lo.padCount === 1 ? '' : 's'}${lo.cash ? ', ' + formatMoney(lo.cash) : ''}</span>
+        <span>New run</span><span>${lo.ballCount} × ${tierDef(lo.ballTier).name} (tier ${lo.ballTier}), ${lo.padCount} pad${lo.padCount === 1 ? '' : 's'}${lo.cash ? ', ' + formatMoney(lo.cash) : ''}</span>
       </div>
       ${r.prestigeNumber === 1 ? '<p class="note" style="padding:0 0 8px">The Skill Tree is now unlocked — spend your Cores on permanent upgrades.</p>' : ''}
       <div class="btns"><button class="btn primary" id="rb-sum-tree" style="flex:1">Open Skill Tree</button><button class="btn" id="rb-sum-ok" style="flex:1">Play</button></div>`;

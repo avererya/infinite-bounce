@@ -119,9 +119,9 @@ describe('regular upgrades', () => {
   });
   it('respects max levels', () => {
     const s = rich();
-    buyUpgrade(s, 'bouncePower', 1000);
-    expect(s.upgrades.bouncePower).toBe(CONFIG.upgrades.bouncePower.maxLevel);
-    expect(buyUpgrade(s, 'bouncePower', 1)).toBe(0);
+    buyUpgrade(s, 'gravity', 1000);
+    expect(s.upgrades.gravity).toBe(CONFIG.upgrades.gravity.maxLevel);
+    expect(buyUpgrade(s, 'gravity', 1)).toBe(0);
   });
 });
 
@@ -134,7 +134,7 @@ describe('invariants under random play', () => {
       s.cash += rnd() * 500;
       const r = Math.floor(rnd() * 6);
       if (r === 0) buyBall(s); else if (r === 1) buyPad(s); else if (r === 2) upgradeLowestPad(s);
-      else if (r === 3) buyUpgrade(s, (['ballValue', 'padEfficiency', 'bouncePower', 'critChance', 'critMultiplier'] as const)[Math.floor(rnd() * 5)], 1 + Math.floor(rnd() * 3));
+      else if (r === 3) buyUpgrade(s, (['ballValue', 'padEfficiency', 'gravity', 'doubleHit', 'critChance', 'critMultiplier'] as const)[Math.floor(rnd() * 6)], 1 + Math.floor(rnd() * 3));
       else mergeBest(s);
       expect(s.cash).toBeGreaterThanOrEqual(0);
       expect(s.balls.length).toBeLessThanOrEqual(CONFIG.balls.capacity);

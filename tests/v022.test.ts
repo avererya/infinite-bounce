@@ -106,7 +106,7 @@ describe('v0.2.2 Head Start repricing', () => {
     expect([3, 4, 5].map((r) => rankCost(t, r))).toEqual([1250 * 4, 1250 * 16, 1250 * 64].map((x) => x)); // v0.3: ranks 4+ grow 4×
     expect(t.costs!.slice(0, 3).reduce((a, b) => a + b, 0)).toBe(1550); // ranks 1–3 keep their v0.2.2 prices
     expect(totalNodeCost(p)).toBe(2325);
-    expect(t.maxRank).toBe(12); expect(p.maxRank).toBe(3);
+    expect(t.maxRank).toBe(20); expect(p.maxRank).toBe(3); // v0.3.2: Starting Tier 12 → 20 ranks
   });
   it('effects are unchanged', () => {
     expect(NODE_BY_ID.hs_tier.effectPerRank).toBe(1);
@@ -189,7 +189,11 @@ describe('v0.2.2 steeper late-rank pricing', () => {
   });
   it('whole-tree cost is documented and stays in the expected band', () => {
     let t = 0;
-    for (const nd of Object.values(NODE_BY_ID)) if (!nd.reserved && nd.id !== 'rebirth' && nd.id !== 'hs_tier') t += totalNodeCost(nd);
+    for (const nd of Object.values(NODE_BY_ID)) {
+      if (nd.reserved || nd.id === 'rebirth' || nd.id === 'hs_tier') continue;
+      // v0.3.2: Starting Balls ranks 11–49 are a deliberately huge long-term tail like Starting Tier; only its v0.3.1 ranks count here
+      t += nd.id === 'hs_balls' ? nd.costs!.slice(0, 10).reduce((a, b) => a + b, 0) : totalNodeCost(nd);
+    }
     expect(t).toBeGreaterThan(40_000); expect(t).toBeLessThan(120_000); // everything except the deliberately huge Starting Tier tail (v0.3)
   });
 });

@@ -91,9 +91,16 @@ export function upgradeMaxLevel(id: UpgradeId): number {
 
 export function ballValueMult(level: number): number { return 1 + CONFIG.upgrades.ballValue.perLevel * level; }
 export function padEfficiencyMult(level: number): number { return 1 + CONFIG.upgrades.padEfficiency.perLevel * level; }
-/** regular upgrade level (+ optional skill-tree additive bonus) → total bounce power multiplier, clamped to the safe limit */
-export function bouncePowerMult(level: number, skillAdd = 0): number {
-  return Math.min(CONFIG.physics.maxBouncePower, 1 + CONFIG.upgrades.bouncePower.perLevel * level + skillAdd);
+/**
+ * Gravity (v0.3.2, replaces Bounce Power): multiplier of the baseline gravitational acceleration. Regular and permanent ranks add up
+ * relative to baseline: 1 + 0.05 × regularRank + 0.05 × permanentRank (max 1 + 0.5 + 0.25 = 1.75). `skillAdd` = permanent fraction.
+ */
+export function gravityMultiplier(level: number, skillAdd = 0): number {
+  return 1 + CONFIG.upgrades.gravity.perLevel * Math.max(0, level) + Math.max(0, skillAdd);
+}
+/** Double Hit chance: 0.01 × rank (max 50 % at rank 50); no permanent node in v0.3.2 */
+export function doubleHitChance(level: number): number {
+  return Math.min(1, Math.max(0, CONFIG.upgrades.doubleHit.perLevel * level));
 }
 /** base + regular upgrade + skill-tree points, never above 100 % */
 export function critChance(level: number, skillAdd = 0): number {
@@ -105,7 +112,12 @@ export function critMultiplier(level: number, skillAdd = 0): number {
 
 export function stateCritChance(s: GameState): number { return critChance(s.upgrades.critChance, skillEffects(s.meta).critChanceAdd); }
 export function stateCritMultiplier(s: GameState): number { return critMultiplier(s.upgrades.critMultiplier, skillEffects(s.meta).critPowerAdd); }
-export function stateBouncePower(s: GameState): number { return bouncePowerMult(s.upgrades.bouncePower, skillEffects(s.meta).bouncePowerAdd); }
+export function stateGravityMultiplier(s: GameState): number { return gravityMultiplier(s.upgrades.gravity, skillEffects(s.meta).gravityAdd); }
+export function stateDoubleHitChance(s: GameState): number { return doubleHitChance(s.upgrades.doubleHit); }
+/** pad-kick scale that accompanies Gravity: (gravity multiplier)^0.5 keeps the kick height constant */
+export function gravityKickScale(gravityMult: number): number { return Math.pow(Math.max(1, gravityMult), CONFIG.physics.gravityKickExponent); }
+/** effective gravitational acceleration (px/s²) of the machine */
+export function stateGravity(s: GameState): number { return CONFIG.physics.gravity * stateGravityMultiplier(s); }
 
 /** current effect of a regular upgrade at `level`, including permanent skill bonuses where they stack */
 export function upgradeEffectValue(id: UpgradeId, level: number, s?: GameState): number {
@@ -113,7 +125,8 @@ export function upgradeEffectValue(id: UpgradeId, level: number, s?: GameState):
   switch (id) {
     case 'ballValue': return ballValueMult(level);
     case 'padEfficiency': return padEfficiencyMult(level);
-    case 'bouncePower': return bouncePowerMult(level, fx?.bouncePowerAdd ?? 0);
+    case 'gravity': return gravityMultiplier(level, fx?.gravityAdd ?? 0);
+    case 'doubleHit': return doubleHitChance(level);
     case 'critChance': return critChance(level, fx?.critChanceAdd ?? 0);
     case 'critMultiplier': return critMultiplier(level, fx?.critPowerAdd ?? 0);
   }
@@ -143,4 +156,12 @@ export function hitValue(s: GameState, tier: number, padLevel: number, crit: boo
 export function expectedCritFactor(s: GameState): number {
   const p = stateCritChance(s);
   return 1 + p * (stateCritMultiplier(s) - 1);
+}
+
+/**
+ * expected payout multiplier from Double Hit: exactly 1 + p. Crit and Double Hit are independent rolls and Double Hit repeats the
+ * final (possibly critical) payout, so E[payout] = value × (1 + pc × (cm − 1)) × (1 + p).
+ */
+export function expectedDoubleHitFactor(s: GameState): number {
+  return 1 + stateDoubleHitChance(s);
 }

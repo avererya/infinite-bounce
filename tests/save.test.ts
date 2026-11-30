@@ -89,7 +89,7 @@ describe('validation', () => {
   it('sanitizes hostile or damaged values', () => {
     const st = sanitizeState({
       cash: -50, balls: [{ id: 1, tier: 99 }, { id: 1, tier: -3 }, null, { id: 'x', tier: 'y' }],
-      padLevels: [0, 'a', 3, 1e9, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1], upgrades: { ballValue: -4, bouncePower: 9999, nope: 5 },
+      padLevels: [0, 'a', 3, 1e9, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1], upgrades: { ballValue: -4, gravity: 9999, nope: 5 },
       lifetime: { cashEarned: NaN }, rate: { ema: Infinity, seconds: -1 }, lastActive: 'tomorrow',
     }, 777);
     expect(st.cash).toBe(0);
@@ -98,7 +98,7 @@ describe('validation', () => {
     expect(st.padLevels.length).toBeLessThanOrEqual(getChamber(st.chamber).capacity);
     expect(st.padLevels.every((l) => l >= 1)).toBe(true);
     expect(st.upgrades.ballValue).toBe(0);
-    expect(st.upgrades.bouncePower).toBe(CONFIG.upgrades.bouncePower.maxLevel);
+    expect(st.upgrades.gravity).toBe(CONFIG.upgrades.gravity.maxLevel);
     expect(st.lifetime.cashEarned).toBe(0);
     expect(Number.isFinite(st.rate.ema)).toBe(true);
     expect(st.lastActive).toBe(777);
@@ -214,7 +214,7 @@ describe('v0.1 save compatibility', () => {
     expect(s.lifetime.merges).toBe(6);
   });
   it('saves written now round-trip at save version 6', () => {
-    expect(CONFIG.saveVersion).toBe(6);
+    expect(CONFIG.saveVersion).toBe(7);
     const s = deserialize(v01);
     const again = deserialize(serialize(s));
     expect(again.balls).toEqual(s.balls);

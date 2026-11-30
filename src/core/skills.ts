@@ -1,4 +1,5 @@
 import { PRESTIGE, MIN_PRICE } from './config';
+import { addAmount, subtractAmount } from './numeric';
 import { ROOT_ID, SKILL_NODES, type SkillNodeDef } from './skillconfig';
 import type { GameState, Meta } from './state';
 
@@ -75,9 +76,10 @@ export function buySkill(s: GameState, id: string, expectedRank?: number): BuyRe
   if (r >= node.maxRank) return { ok: false, reason: 'max' };
   const cost = rankCost(node, r);
   if (!(m.cores >= cost)) return { ok: false, reason: 'funds' };
-  m.cores -= cost;
-  m.lifetimeCoresSpent += cost;
-  m.nodeSpent[id] = (m.nodeSpent[id] ?? 0) + cost;
+  // precision rule (src/core/numeric.ts): exact below 2^53, never free above it
+  m.cores = subtractAmount(m.cores, cost);
+  m.lifetimeCoresSpent = addAmount(m.lifetimeCoresSpent, cost);
+  m.nodeSpent[id] = addAmount(m.nodeSpent[id] ?? 0, cost);
   m.skillRanks[id] = r + 1;
   return { ok: true, cost, rank: r + 1 };
 }
@@ -121,7 +123,8 @@ export interface SkillEffects {
   padDiscount: number;
   mergeDiscount: number;
   upgradeDiscount: number;
-  bouncePowerAdd: number;
+  /** permanent Gravity node: added to the regular Gravity upgrade (fraction of baseline gravity) */
+  gravityAdd: number;
   offlineEfficiencyBonus: number;
   offlineHoursBonus: number;
   idleMasteryMult: number;
@@ -153,7 +156,7 @@ export function skillEffects(meta: Pick<Meta, 'skillRanks'>): SkillEffects {
     padDiscount: Math.min(MAX_DISCOUNT, e('padDiscount')),
     mergeDiscount: Math.min(MAX_DISCOUNT, e('mergeDiscount')),
     upgradeDiscount: Math.min(MAX_DISCOUNT, e('upgradeDiscount')),
-    bouncePowerAdd: e('bouncePower'),
+    gravityAdd: e('gravity'),
     offlineEfficiencyBonus: e('offlineEfficiency'),
     offlineHoursBonus: e('offlineDuration'),
     idleMasteryMult: 1 + e('idleMastery'),

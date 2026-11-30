@@ -1,8 +1,8 @@
 import {
-  addCash, buyBall, buyPad, buyUpgrade, ballsFull, lowestPadSlot, mergeBest, recordHit, upgradeLowestPad, upgradePad,
+  addCash, buyBall, buyPad, buyUpgrade, ballsFull, lowestPadSlot, mergeBest, recordHit, rollDoubleHit, upgradeLowestPad, upgradePad,
 } from './core/actions';
 import { CONFIG, tierDef, type UpgradeId } from './core/config';
-import { hitValue, stateBouncePower, stateCritChance } from './core/economy';
+import { gravityKickScale, hitValue, stateCritChance, stateGravity, stateGravityMultiplier } from './core/economy';
 import { formatMoney } from './core/format';
 import { claimOffline, type OfflineReport } from './core/offline';
 import { performPrestige, type PrestigeResult } from './core/prestige';
@@ -64,19 +64,22 @@ export class Game {
     const s = this.state;
     const level = s.padLevels[slot];
     if (level === undefined) return;
+    // two independent rolls per qualifying collision: critical, then Double Hit (which repeats the final payout, crit included)
     const crit = Math.random() < stateCritChance(s);
     const v = hitValue(s, tier, level, crit);
-    recordHit(s, v, crit);
-    this.earnedThisFrame += v;
+    const double = rollDoubleHit(s, Math.random());
+    const total = recordHit(s, v, crit, double);
+    this.earnedThisFrame += total;
     this.renderer.flashPad(slot);
-    this.renderer.addFloat(x, y, (crit ? '★' : '') + '+' + formatMoney(v), crit ? '#ffd84a' : padColor(level) === '#7d8da3' ? '#cfe3ff' : padColor(level), crit);
+    this.renderer.addFloat(x, y, (crit ? '★' : '') + '+' + formatMoney(total) + (double ? ' ×2' : ''), crit ? '#ffd84a' : double ? '#7af8ff' : padColor(level) === '#7d8da3' ? '#cfe3ff' : padColor(level), crit);
   }
 
   /** push authoritative state into physics (after load/purchase/merge) */
   applyState() {
     this.renderer.setChamber(getChamber(this.state.chamber));
     this.world.setPadCount(this.state.padLevels.length);
-    this.world.bouncePower = stateBouncePower(this.state);
+    this.world.setGravity(stateGravity(this.state)); // Gravity upgrade (regular + permanent); minimum rebound follows it
+    this.world.bouncePower = gravityKickScale(stateGravityMultiplier(this.state)); // constant kick height (docs/gravity-compat.md)
     this.world.syncBalls(this.state.balls);
     this.renderer.opts = { ...this.state.settings };
   }

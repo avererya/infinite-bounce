@@ -1,6 +1,6 @@
 /* Infinite Bounce service worker: cache-first for the app shell, network-first for navigations.
    Bump CACHE when the shell changes meaningfully; hashed assets are cached on first use. */
-const CACHE = 'infinite-bounce-v0.3.1';
+const CACHE = 'infinite-bounce-v0.3.2';
 const SHELL = ['./', './index.html', './manifest.webmanifest', './icon.svg', './icons/icon-192.png', './icons/icon-512.png'];
 
 self.addEventListener('install', (e) => {
