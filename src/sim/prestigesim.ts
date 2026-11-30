@@ -1,10 +1,10 @@
 import { addCash } from '../core/actions';
-import { PRESTIGE } from '../core/config';
+import { prestigeThresholdFor } from '../core/config';
 import { ballCapacity } from '../core/economy';
 import { offlineLimits } from '../core/offline';
 import { performPrestige, prestigeEligible, prestigeReward, startingLoadout } from '../core/prestige';
 import { SKILL_NODES, type Branch } from '../core/skillconfig';
-import { buySkill, coreIncomeMultiplier, nodeStatus, rankCost, totalRanksPurchased } from '../core/skills';
+import { buySkill, coreIncomeMultiplier, nodeStatus, rankCost, totalRanksPurchased, totalSpent } from '../core/skills';
 import { newState, type GameState } from '../core/state';
 import { STRATEGIES, incomeRate, type Strategy } from './simulator';
 
@@ -52,6 +52,10 @@ export interface RunLog {
   startIncome: number;
   lifetimeBonus: number;
   ranks: number;
+  lifetimeCores: number;
+  /** Cores spent on the tree after this Rebirth's purchases */
+  spent: number;
+  threshold: number;
 }
 
 export interface Snapshot {
@@ -77,7 +81,7 @@ export interface Campaign {
   state: GameState;
 }
 
-const PRESTIGE_MARKS = [1, 5, 10, 25, 50];
+export const PRESTIGE_MARKS = [1, 2, 5, 10, 25, 50, 60, 100, 200];
 const HOUR_MARKS = [1, 5, 10, 24];
 
 function offlinePotential(s: GameState): number {
@@ -90,10 +94,10 @@ function offlinePotential(s: GameState): number {
  *  immediate: as soon as eligible.  x2 / x5: once the reward is ≥ 2× / 5× the minimum reward (what the threshold itself pays).
  *  rate: once Cores-per-minute for this run has fallen 8 % below its best value (measured every 10 s after eligibility).
  */
-function shouldPrestige(s: GameState, policy: PrestigePolicyId, tracker: { best: number }): boolean {
+export function shouldPrestige(s: GameState, policy: PrestigePolicyId, tracker: { best: number }): boolean {
   if (!prestigeEligible(s)) return false;
   const reward = prestigeReward(s);
-  const minReward = Math.max(1, prestigeReward(s, PRESTIGE.threshold));
+  const minReward = Math.max(1, prestigeReward(s, s.meta.currentThreshold));
   switch (policy) {
     case 'immediate': return true;
     case 'x2': return reward >= 2 * minReward;
@@ -138,6 +142,7 @@ export function simulateCampaign(opts: {
         n: r.prestigeNumber, durationSeconds: duration, runEarnings: r.runEarnings, cores: r.cores,
         coresPerMinute: r.cores / (duration / 60), incomeAtEnd: endIncome, startIncome,
         lifetimeBonus: coreIncomeMultiplier(s.meta), ranks: totalRanksPurchased(s.meta),
+        lifetimeCores: s.meta.lifetimeCoresEarned, spent: totalSpent(s.meta), threshold: r.record.threshold,
       };
       runs.push(log);
       opts.purchase.reset?.();
@@ -162,6 +167,7 @@ function snapshot(s: GameState, label: string, at: number, startIncome: number, 
 export function timeToThreshold(purchase: Strategy, ranks: Record<string, number>, lifetimeCores = 0, limit = 6 * 3600): { seconds: number; loadout: ReturnType<typeof startingLoadout> } {
   const s = newState(0);
   s.meta.prestiges = 1;
+  s.meta.currentThreshold = prestigeThresholdFor(1);
   s.meta.skillRanks = { ...ranks };
   s.meta.lifetimeCoresEarned = lifetimeCores;
   // build the starting machine exactly like a Rebirth would
@@ -173,7 +179,7 @@ export function timeToThreshold(purchase: Strategy, ranks: Record<string, number
   for (const k of Object.keys(s.upgrades) as Array<keyof typeof s.upgrades>) s.upgrades[k] = lo.freeUpgradeLevel;
   purchase.reset?.();
   let t = 0;
-  while (t < limit && s.run.cashEarned < PRESTIGE.threshold) {
+  while (t < limit && s.run.cashEarned < s.meta.currentThreshold) {
     addCash(s, incomeRate(s));
     t++;
     for (let g = 0; g < 400 && purchase.step(s); g++) { /* spend */ }

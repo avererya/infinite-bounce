@@ -44,7 +44,11 @@ export class PhysicsWorld {
   bouncePower = 1;
   stepsLastFrame = 0;
   totalRecycles = 0;
+  /** diagnostics: ball–ceiling (top wall, edge 0) collision starts */
+  ceilingHits = 0;
   private cooldown = new Map<number, number>();
+  /** last time each ball was paid by ANY pad (blocks double payouts where two pads meet) */
+  private lastAnyPad = new Map<number, number>();
   private pending: Array<{ ball: PhysBall; slot: number }> = [];
   private rng: Rng;
   private opts: WorldOptions;
@@ -75,6 +79,7 @@ export class PhysicsWorld {
         isStatic: true, angle: e.angle, restitution: P.wallRestitution, friction: 0.02, label: 'wall',
       }) as Tagged;
       w.ibKind = 'wall';
+      w.ibId = i;
       walls.push(w);
     }
     Composite.add(this.engine.world, walls);
@@ -133,6 +138,7 @@ export class PhysicsWorld {
     if (!b) return;
     Composite.remove(this.engine.world, b.body);
     this.balls.delete(id);
+    this.lastAnyPad.delete(id);
   }
 
   /** Reconcile physics bodies with the authoritative ball list. */
@@ -178,7 +184,12 @@ export class PhysicsWorld {
       let ballBody: Tagged | null = null, pad: Tagged | null = null;
       if (a.ibKind === 'ball' && b.ibKind === 'pad') { ballBody = a; pad = b; }
       else if (b.ibKind === 'ball' && a.ibKind === 'pad') { ballBody = b; pad = a; }
-      if (!ballBody || !pad) continue; // ball-ball and ball-wall never pay
+      if (!ballBody || !pad) {
+        // diagnostics only: count ball–ceiling collisions
+        const w = a.ibKind === 'wall' ? a : b.ibKind === 'wall' ? b : null;
+        if (w && w.ibId === 0 && (a.ibKind === 'ball' || b.ibKind === 'ball')) this.ceilingHits++;
+        continue; // ball-ball and ball-wall never pay
+      }
       const ball = this.balls.get(ballBody.ibId!);
       if (!ball) continue;
       const slot = pad.ibId!;
@@ -189,7 +200,10 @@ export class PhysicsWorld {
       const key = ball.id * 64 + slot;
       const last = this.cooldown.get(key);
       if (last !== undefined && this.time - last < P.hitCooldown) continue;
+      const any = this.lastAnyPad.get(ball.id);
+      if (any !== undefined && this.time - any < P.crossPadCooldown) continue;
       this.cooldown.set(key, this.time);
+      this.lastAnyPad.set(ball.id, this.time);
       this.pending.push({ ball, slot });
       this.opts.onPadHit?.({ ballId: ball.id, tier: ball.tier, slot, x: ballBody.position.x, y: ballBody.position.y, speed: approach });
     }

@@ -1,0 +1,78 @@
+import { addCash } from '../core/actions';
+import { offlineLimits } from '../core/offline';
+import { performPrestige } from '../core/prestige';
+import { SKILL_NODES, type Branch } from '../core/skillconfig';
+import { coreIncomeMultiplier, totalNodeCost, totalRanksPurchased, totalSpent } from '../core/skills';
+import { newState } from '../core/state';
+import { PURCHASE_STRATEGIES, shouldPrestige, spendCores, type PrestigePolicyId, type SkillPolicyId } from './prestigesim';
+import { incomeRate } from './simulator';
+
+/**
+ * Casual-play economy simulation. SIMULATED, not measured from players.
+ * A player opens the game once per day for `minutesPerDay` of perfect-reaction active play (balanced buyer), then is away
+ * for the rest of the day. Away time earns exactly what the real offline rules award: saved rate (modelled as the income at the
+ * end of the session) × min(away, cap) × efficiency × Idle Mastery. No offline purchases and no offline Rebirth (Rebirth
+ * happens only during active play, as soon as the policy allows).
+ */
+export interface CasualProfile { id: string; label: string; minutesPerDay: number; skill: SkillPolicyId; prestige: PrestigePolicyId }
+export const CASUAL_PROFILES: CasualProfile[] = [
+  { id: 'casual', label: 'Casual (15 min/day)', minutesPerDay: 15, skill: 'balanced', prestige: 'x5' },
+  { id: 'regular', label: 'Regular (30 min/day)', minutesPerDay: 30, skill: 'balanced', prestige: 'x5' },
+  { id: 'engaged', label: 'Engaged (60 min/day)', minutesPerDay: 60, skill: 'balanced', prestige: 'x5' },
+  { id: 'optimizer', label: 'Optimizer (120 min/day)', minutesPerDay: 120, skill: 'balanced', prestige: 'x5' },
+];
+export const CASUAL_DAY_MARKS = [1, 7, 14, 30, 60, 90, 180];
+
+export interface CasualSnapshot {
+  day: number; prestiges: number; lifetimeCores: number; ranks: number; treePct: number;
+  spentByBranch: Record<string, number>; avgRunMinutes: number; offlineShare: number; startIncome: number;
+}
+
+export function simulateCasual(p: CasualProfile, days = 180): { profile: CasualProfile; snaps: CasualSnapshot[] } {
+  const s = newState(0);
+  const buyer = PURCHASE_STRATEGIES[0];
+  buyer.reset?.();
+  const tracker = { best: 0 };
+  const treeTotal = SKILL_NODES.filter((n) => !n.reserved && n.id !== 'rebirth').reduce((a, n) => a + totalNodeCost(n), 0);
+  let offlineCash = 0, totalCash = 0, runActiveSeconds = 0, runCount = 0, runSecondsSum = 0, t = 0;
+  const snaps: CasualSnapshot[] = [];
+  const doPrestige = (): void => {
+    const dur = s.run.playSeconds + 0;
+    const r = performPrestige(s, t * 1000);
+    if (!r) return;
+    runCount++; runSecondsSum += dur;
+    spendCores(s, p.skill);
+    buyer.reset?.(); tracker.best = 0;
+  };
+  for (let day = 1; day <= days; day++) {
+    // returning player: offline award for the away time of the previous day
+    if (day > 1) {
+      const lim = offlineLimits(s);
+      const away = 24 * 3600 - p.minutesPerDay * 60;
+      const cash = incomeRate(s) * Math.min(away, lim.maxSeconds) * lim.efficiency * lim.idleMastery;
+      addCash(s, cash); offlineCash += cash; totalCash += cash;
+      t += away;
+    }
+    for (let sec = 0; sec < p.minutesPerDay * 60; sec++) {
+      const inc = incomeRate(s);
+      addCash(s, inc); totalCash += inc;
+      t++; runActiveSeconds++;
+      s.run.playSeconds += 1; s.lifetime.playSeconds += 1;
+      s.run.peakBalls = Math.max(s.run.peakBalls, s.balls.length);
+      for (let g = 0; g < 400 && buyer.step(s); g++) { /* spend */ }
+      if (shouldPrestige(s, p.prestige, tracker)) doPrestige();
+    }
+    if (CASUAL_DAY_MARKS.includes(day)) {
+      const by: Record<string, number> = {};
+      for (const n of SKILL_NODES) if (!n.reserved && n.id !== 'rebirth') { const b: Branch = n.branch; by[b] = (by[b] ?? 0) + (s.meta.nodeSpent[n.id] ?? 0); }
+      snaps.push({
+        day, prestiges: s.meta.prestiges, lifetimeCores: s.meta.lifetimeCoresEarned, ranks: totalRanksPurchased(s.meta),
+        treePct: (100 * totalSpent(s.meta)) / treeTotal, spentByBranch: by,
+        avgRunMinutes: runCount ? runSecondsSum / runCount / 60 : 0, offlineShare: totalCash > 0 ? offlineCash / totalCash : 0,
+        startIncome: coreIncomeMultiplier(s.meta),
+      });
+    }
+  }
+  void runActiveSeconds;
+  return { profile: p, snaps };
+}

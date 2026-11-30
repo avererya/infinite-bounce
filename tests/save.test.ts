@@ -212,8 +212,8 @@ describe('v0.1 save compatibility', () => {
     expect(s.lifetime.cashEarned).toBe(99999);
     expect(s.lifetime.merges).toBe(6);
   });
-  it('saves written now round-trip at save version 3', () => {
-    expect(CONFIG.saveVersion).toBe(3);
+  it('saves written now round-trip at save version 4', () => {
+    expect(CONFIG.saveVersion).toBe(4);
     const s = deserialize(v01);
     const again = deserialize(serialize(s));
     expect(again.balls).toEqual(s.balls);

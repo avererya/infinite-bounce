@@ -1,4 +1,4 @@
-import { CONFIG, PRESTIGE, UPGRADE_IDS, type UpgradeId } from './config';
+import { CONFIG, PRESTIGE, UPGRADE_IDS, prestigeThresholdFor, type UpgradeId } from './config';
 import { ballCapacity } from './economy';
 import { coreIncomeMultiplier, skillEffects } from './skills';
 import { emptyStats, type GameState, type PrestigeRecord } from './state';
@@ -7,13 +7,18 @@ import { PAD_SLOT_COUNT } from '../physics/geometry';
 /** Rebirth (prestige) rules. Pure functions over GameState; the UI/game layer only calls these. */
 
 export function prestigeEligible(s: GameState): boolean {
-  return s.run.cashEarned >= PRESTIGE.threshold;
+  return s.run.cashEarned >= currentThreshold(s);
+}
+
+/** threshold of the current run (persisted in the save) */
+export function currentThreshold(s: Pick<GameState, 'meta'>): number {
+  return s.meta.currentThreshold;
 }
 
 /** unrounded reward before the Core Rewards multiplier */
-export function baseCores(runEarnings: number): number {
+export function baseCores(runEarnings: number, threshold: number): number {
   if (!(runEarnings > 0)) return 0;
-  return PRESTIGE.rewardScale * Math.sqrt(runEarnings / PRESTIGE.threshold);
+  return PRESTIGE.rewardScale * Math.sqrt(runEarnings / threshold);
 }
 
 export function rewardMultiplier(s: GameState): number {
@@ -22,14 +27,15 @@ export function rewardMultiplier(s: GameState): number {
 
 /** Cores the player would receive for Rebirthing with `runEarnings` (0 when below the threshold) */
 export function prestigeReward(s: GameState, runEarnings = s.run.cashEarned): number {
-  if (runEarnings < PRESTIGE.threshold) return 0;
-  return Math.floor(baseCores(runEarnings) * rewardMultiplier(s));
+  const t = currentThreshold(s);
+  if (runEarnings < t) return 0;
+  return Math.floor(baseCores(runEarnings, t) * rewardMultiplier(s));
 }
 
 /** run earnings needed for the reward to reach `cores` */
 export function earningsForCores(s: GameState, cores: number): number {
   const mult = rewardMultiplier(s);
-  return PRESTIGE.threshold * Math.pow(cores / (PRESTIGE.rewardScale * mult), 2);
+  return currentThreshold(s) * Math.pow(cores / (PRESTIGE.rewardScale * mult), 2);
 }
 
 /** progress toward the next additional Core */
@@ -67,6 +73,7 @@ export function startingLoadout(s: Pick<GameState, 'meta'>): Loadout {
 }
 
 export interface PrestigeResult {
+  nextThreshold: number;
   prestigeNumber: number;
   cores: number;
   runEarnings: number;
@@ -91,11 +98,13 @@ export function performPrestige(s: GameState, now: number, expectedPrestiges?: n
   if (!(cores > 0)) return null;
   const durationSeconds = s.run.playSeconds;
   const before = coreIncomeMultiplier(m);
+  const threshold = currentThreshold(s);
 
   // 1-4: award
   m.cores += cores;
   m.lifetimeCoresEarned += cores;
   m.prestiges += 1;
+  m.currentThreshold = prestigeThresholdFor(m.prestiges); // the new schedule applies to the NEXT run
   m.highestCoreReward = Math.max(m.highestCoreReward, cores);
   m.bestRunEarnings = Math.max(m.bestRunEarnings, runEarnings);
   if (durationSeconds >= PRESTIGE.minDurationRecord && (m.fastestPrestigeSeconds === 0 || durationSeconds < m.fastestPrestigeSeconds)) {
@@ -104,7 +113,7 @@ export function performPrestige(s: GameState, now: number, expectedPrestiges?: n
   // 5: history (bounded)
   const record: PrestigeRecord = {
     n: m.prestiges, at: now, durationSeconds, runEarnings, cores,
-    highestTier: s.run.highestTier, peakBalls: s.run.peakBalls, peakRate: s.run.peakRate,
+    highestTier: s.run.highestTier, peakBalls: s.run.peakBalls, peakRate: s.run.peakRate, threshold,
   };
   m.history.push(record);
   if (m.history.length > PRESTIGE.historyMax) m.history.splice(0, m.history.length - PRESTIGE.historyMax);
@@ -127,7 +136,7 @@ export function performPrestige(s: GameState, now: number, expectedPrestiges?: n
   s.lastActive = now;
 
   return {
-    prestigeNumber: m.prestiges, cores, runEarnings, durationSeconds,
+    prestigeNumber: m.prestiges, nextThreshold: m.currentThreshold, cores, runEarnings, durationSeconds,
     incomeBonusBefore: before, incomeBonusAfter: coreIncomeMultiplier(m), loadout: lo, record,
   };
 }

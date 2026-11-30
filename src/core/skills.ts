@@ -2,6 +2,9 @@ import { PRESTIGE, MIN_PRICE } from './config';
 import { ROOT_ID, SKILL_NODES, type SkillNodeDef } from './skillconfig';
 import type { GameState, Meta } from './state';
 
+/** the per-rank price growth used by v0.2.0–v0.2.1 (every node); v0.2.2 steepens it for the late ranks */
+export const LEGACY_COST_GROWTH = 1.5;
+
 export const NODE_BY_ID: Record<string, SkillNodeDef> = Object.fromEntries(SKILL_NODES.map((n) => [n.id, n]));
 
 /** rank of a node; the root is always rank 1 once the tree is unlocked */
@@ -12,7 +15,20 @@ export function rankOf(meta: Pick<Meta, 'skillRanks'>, id: string): number {
 
 /** Cores needed for the NEXT rank: ceil(baseCost × growth^currentRank) */
 export function rankCost(node: SkillNodeDef, currentRank: number): number {
+  if (node.costs) return node.costs[Math.min(currentRank, node.costs.length - 1)];
   return Math.ceil(node.baseCost * Math.pow(node.costGrowth, currentRank));
+}
+
+/** v0.2.0–v0.2.1 price formula, kept ONLY to account historical purchases of saves made before per-rank prices */
+export function legacyRankCost(node: SkillNodeDef, currentRank: number): number {
+  return Math.ceil(node.baseCost * Math.pow(LEGACY_COST_GROWTH, currentRank));
+}
+
+/** Cores a v3 save paid for `ranks` ranks of a node (historical, old formula) */
+export function legacyCostOfRanks(node: SkillNodeDef, ranks: number): number {
+  let t = 0;
+  for (let i = 0; i < ranks; i++) t += legacyRankCost(node, i);
+  return t;
 }
 
 /** total Cores to buy every rank of a node */
@@ -60,11 +76,12 @@ export function buySkill(s: GameState, id: string): BuyResult {
   if (!(m.cores >= cost)) return { ok: false, reason: 'funds' };
   m.cores -= cost;
   m.lifetimeCoresSpent += cost;
+  m.nodeSpent[id] = (m.nodeSpent[id] ?? 0) + cost;
   m.skillRanks[id] = r + 1;
   return { ok: true, cost, rank: r + 1 };
 }
 
-/** total Cores spent according to purchased ranks (authoritative; used to validate saves) */
+/** Cores spent on `ranks` at CURRENT prices (used for fresh purchases / tests; saves use Meta.nodeSpent) */
 export function coresSpentOnRanks(ranks: Record<string, number>): number {
   let t = 0;
   for (const [id, r] of Object.entries(ranks)) {
@@ -73,6 +90,11 @@ export function coresSpentOnRanks(ranks: Record<string, number>): number {
     for (let i = 0; i < r; i++) t += rankCost(n, i);
   }
   return t;
+}
+
+/** historical total Cores spent (sum of what was actually paid) */
+export function totalSpent(meta: Pick<Meta, 'nodeSpent'>): number {
+  return Object.values(meta.nodeSpent).reduce((a, b) => a + b, 0);
 }
 
 export function totalRanksPurchased(meta: Pick<Meta, 'skillRanks'>): number {

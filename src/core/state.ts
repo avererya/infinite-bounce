@@ -1,4 +1,4 @@
-import { CONFIG, UPGRADE_IDS, type UpgradeId } from './config';
+import { CONFIG, PRESTIGE, UPGRADE_IDS, type UpgradeId } from './config';
 
 export interface BallData { id: number; tier: number }
 
@@ -46,6 +46,8 @@ export interface PrestigeRecord {
   highestTier: number;
   peakBalls: number;
   peakRate: number;
+  /** Rebirth threshold that applied to this run (older records predate the growing schedule: fixed base) */
+  threshold: number;
 }
 
 /** Permanent (cross-run) progression. Never reset by Rebirth. */
@@ -61,12 +63,16 @@ export interface Meta {
   bestRunEarnings: number;
   /** purchased ranks per skill-tree node id */
   skillRanks: Record<string, number>;
+  /** Cores actually paid per node (historical accounting: never recomputed from current prices) */
+  nodeSpent: Record<string, number>;
+  /** Rebirth threshold of the CURRENT run, persisted so a rebalance never moves the goalposts mid-run */
+  currentThreshold: number;
   /** most recent runs, newest last, bounded by PRESTIGE.historyMax */
   history: PrestigeRecord[];
 }
 
 export function newMeta(): Meta {
-  return { cores: 0, lifetimeCoresEarned: 0, lifetimeCoresSpent: 0, prestiges: 0, highestCoreReward: 0, fastestPrestigeSeconds: 0, bestRunEarnings: 0, skillRanks: {}, history: [] };
+  return { cores: 0, lifetimeCoresEarned: 0, lifetimeCoresSpent: 0, prestiges: 0, highestCoreReward: 0, fastestPrestigeSeconds: 0, bestRunEarnings: 0, skillRanks: {}, nodeSpent: {}, currentThreshold: PRESTIGE.threshold, history: [] };
 }
 
 export interface GameState {

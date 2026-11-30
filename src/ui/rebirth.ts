@@ -1,6 +1,6 @@
-import { PRESTIGE, tierDef } from '../core/config';
+import { prestigeThresholdFor, tierDef } from '../core/config';
 import { formatDuration, formatMoney, formatNumber } from '../core/format';
-import { nextCoreProgress, prestigeEligible, prestigeReward, startingLoadout, type PrestigeResult } from '../core/prestige';
+import { currentThreshold, nextCoreProgress, prestigeEligible, prestigeReward, startingLoadout, type PrestigeResult } from '../core/prestige';
 import { coreIncomeMultiplier, treeUnlocked } from '../core/skills';
 import type { Game } from '../game';
 
@@ -17,7 +17,7 @@ export class RebirthView {
     body.innerHTML = `
       <div class="card col" id="rb-intro">
         <div class="nm">Rebirth</div>
-        <div class="ds">Reset your machine to earn <b>Cores</b>, a permanent currency. Every Core you ever earn permanently adds <b>+1% income</b>, and Cores buy permanent skill-tree upgrades. You can Rebirth any time you are eligible — there is no cooldown and no rising requirement.</div>
+        <div class="ds">Reset your machine to earn <b>Cores</b>, a permanent currency. Every Core you ever earn permanently adds <b>+1% income</b>, and Cores buy permanent skill-tree upgrades. You can Rebirth any time you are eligible — there is no cooldown. Each completed Rebirth raises the next requirement slightly (2%), so keep growing your machine.</div>
       </div>
 
       <div class="card col" id="rb-progress-card">
@@ -60,12 +60,13 @@ export class RebirthView {
     const eligible = prestigeEligible(s);
     const earned = s.run.cashEarned;
     $('rb-earned').textContent = formatMoney(earned);
-    $('rb-req').textContent = formatMoney(PRESTIGE.threshold);
-    ($('rb-bar') as HTMLElement).style.width = `${Math.min(100, (earned / PRESTIGE.threshold) * 100)}%`;
+    const T = currentThreshold(s);
+    $('rb-req').textContent = formatMoney(T);
+    ($('rb-bar') as HTMLElement).style.width = `${Math.min(100, (earned / T) * 100)}%`;
     $('rb-req-label').textContent = eligible ? 'Requirement met' : 'Required to Rebirth';
     $('rb-first-preview').textContent = m.prestiges === 0
-      ? `Your first Rebirth at ${formatMoney(PRESTIGE.threshold)} earns ${prestigeReward(s, PRESTIGE.threshold)} Cores. Earn more first and the reward grows with the square root of your run earnings.`
-      : `Reaching ${formatMoney(PRESTIGE.threshold)} earns ${prestigeReward(s, PRESTIGE.threshold)} Cores; more earnings mean more Cores.`;
+      ? `Your first Rebirth at ${formatMoney(T)} earns ${prestigeReward(s, T)} Cores. Earn more first and the reward grows with the square root of your run earnings.`
+      : `Rebirth #${m.prestiges + 1} needs ${formatMoney(T)} and earns ${prestigeReward(s, T)} Cores at the threshold; more earnings mean more Cores. The next requirement after this one: ${formatMoney(prestigeThresholdFor(m.prestiges + 1))}.`;
     $('rb-ready-card').classList.toggle('hidden', !eligible);
     $('rb-progress-card').classList.toggle('hidden', false);
     const go = $<HTMLButtonElement>('rb-go');
@@ -78,9 +79,12 @@ export class RebirthView {
       const after = coreIncomeMultiplier({ lifetimeCoresEarned: m.lifetimeCoresEarned + reward });
       $('rb-reward').textContent = `${formatNumber(reward)} Core${reward === 1 ? '' : 's'}`;
       $('rb-kv').innerHTML = [
-        ['Unspent Cores', formatNumber(m.cores)], ['Lifetime Cores earned', formatNumber(m.lifetimeCoresEarned)],
+        ['Run earnings', formatMoney(earned)], ['This requirement', formatMoney(T)],
+        ['Core reward', formatNumber(reward)], ['Unspent Cores now', formatNumber(m.cores)],
+        ['Unspent after', formatNumber(m.cores + reward)], ['Lifetime Cores', `${formatNumber(m.lifetimeCoresEarned)} → ${formatNumber(m.lifetimeCoresEarned + reward)}`],
         ['Permanent income bonus', pct(cur)], ['After this Rebirth', pct(after)],
-        ['Current run duration', formatDuration(s.run.playSeconds)], ['Rebirths so far', String(m.prestiges)],
+        ['Current run duration', formatDuration(s.run.playSeconds)], ['Rebirth number', `#${m.prestiges + 1}`],
+        ['Next requirement', formatMoney(prestigeThresholdFor(m.prestiges + 1))],
       ].map(([k, v]) => `<span>${k}</span><span>${v}</span>`).join('');
       const p = nextCoreProgress(s);
       ($('rb-next-bar') as HTMLElement).style.width = `${(p.fraction * 100).toFixed(1)}%`;
@@ -110,7 +114,8 @@ export class RebirthView {
     this.confirm(`
       <h3>Rebirth?</h3>
       <p>You will receive <b style="color:var(--good)">${formatNumber(reward)} Core${reward === 1 ? '' : 's'}</b>.</p>
-      <p><b>Resets:</b> your cash, balls, pads, pad levels and regular cash upgrades.<br><b>Stays:</b> all Cores, skill-tree upgrades, lifetime statistics and settings.</p>
+      <p><b>Resets:</b> your cash, balls, pads, pad levels, regular cash upgrades and run statistics.<br><b>Stays:</b> all Cores, skill-tree upgrades, lifetime statistics, Rebirth history and settings.</p>
+      <p style="font-size:13px">Cores: ${formatNumber(s.meta.cores)} → <b>${formatNumber(s.meta.cores + reward)}</b> · Next Rebirth needs <b>${formatMoney(prestigeThresholdFor(s.meta.prestiges + 1))}</b> run earnings (this one: ${formatMoney(currentThreshold(s))}).</p>
       <p style="color:var(--dim);font-size:13px">Next run: ${this.loadoutHtml().replace(/<br>.*$/, '')}</p>
       <div class="btns"><button class="btn" id="rb-cancel" style="flex:1">Not yet</button><button class="btn primary" id="rb-confirm" style="flex:1">Rebirth now</button></div>`,
     (root) => {
@@ -136,6 +141,7 @@ export class RebirthView {
         <span>Run time</span><span>${formatDuration(r.durationSeconds)}</span>
         <span>Permanent income bonus</span><span>${pct(r.incomeBonusBefore)} → ${pct(r.incomeBonusAfter)}</span>
         <span>Rebirth #</span><span>${r.prestigeNumber}</span>
+        <span>Next requirement</span><span>${formatMoney(r.nextThreshold)}</span>
         <span>New run</span><span>${lo.ballCount} × ${tierDef(lo.ballTier).name}, ${lo.padCount} pad${lo.padCount === 1 ? '' : 's'}${lo.cash ? ', ' + formatMoney(lo.cash) : ''}</span>
       </div>
       ${r.prestigeNumber === 1 ? '<p class="note" style="padding:0 0 8px">The Skill Tree is now unlocked — spend your Cores on permanent upgrades.</p>' : ''}

@@ -25,6 +25,7 @@ function post(cores: number, ranks: Record<string, number> = {}) {
   s.meta.lifetimeCoresEarned = cores + coresSpentOnRanks(ranks);
   s.meta.lifetimeCoresSpent = coresSpentOnRanks(ranks);
   s.meta.skillRanks = { ...ranks };
+  for (const [id, r] of Object.entries(ranks)) s.meta.nodeSpent[id] = coresSpentOnRanks({ [id]: r });
   return s;
 }
 
@@ -40,7 +41,7 @@ describe('prestige eligibility and reward', () => {
     expect(prestigeEligible(s)).toBe(true);
   });
   it('pays 5 Cores at the threshold and scales with sqrt', () => {
-    expect(baseCores(T)).toBeCloseTo(PRESTIGE.rewardScale, 9);
+    expect(baseCores(T, T)).toBeCloseTo(PRESTIGE.rewardScale, 9);
     const s = eligible(4);
     expect(prestigeReward(s)).toBe(Math.floor(PRESTIGE.rewardScale * 2));
     expect(prestigeReward(eligible(100))).toBe(Math.floor(PRESTIGE.rewardScale * 10));
@@ -143,7 +144,7 @@ describe('performPrestige', () => {
   it('history is bounded', () => {
     const s = newState(0);
     for (let i = 0; i < PRESTIGE.historyMax + 20; i++) {
-      s.run.cashEarned = T; s.run.playSeconds = 10;
+      s.run.cashEarned = s.meta.currentThreshold; s.run.playSeconds = 10;
       performPrestige(s, i);
     }
     expect(s.meta.history.length).toBe(PRESTIGE.historyMax);

@@ -1,121 +1,121 @@
-balls=1 pads=1 hits/s=0.37 perBall=0.367 recycles/ball/min=0.00 slow=0.8%
-balls=2 pads=1 hits/s=0.62 perBall=0.308 recycles/ball/min=0.00 slow=0.7%
-balls=3 pads=1 hits/s=0.98 perBall=0.328 recycles/ball/min=0.00 slow=0.4%
-balls=5 pads=1 hits/s=1.67 perBall=0.333 recycles/ball/min=0.00 slow=0.6%
-balls=8 pads=1 hits/s=2.75 perBall=0.344 recycles/ball/min=0.00 slow=0.6%
-balls=12 pads=1 hits/s=4.40 perBall=0.367 recycles/ball/min=0.00 slow=0.9%
-balls=20 pads=1 hits/s=7.63 perBall=0.382 recycles/ball/min=0.00 slow=1.2%
-balls=35 pads=1 hits/s=14.82 perBall=0.423 recycles/ball/min=0.00 slow=2.4%
-balls=50 pads=1 hits/s=21.43 perBall=0.429 recycles/ball/min=0.00 slow=6.3%
-balls=75 pads=1 hits/s=1.90 perBall=0.025 recycles/ball/min=1.49 slow=68.0%
-balls=100 pads=1 hits/s=2.72 perBall=0.027 recycles/ball/min=2.65 slow=66.7%
-balls=1 pads=2 hits/s=0.40 perBall=0.400 recycles/ball/min=0.00 slow=0.8%
-balls=2 pads=2 hits/s=0.87 perBall=0.433 recycles/ball/min=0.00 slow=0.5%
-balls=3 pads=2 hits/s=1.22 perBall=0.406 recycles/ball/min=0.00 slow=0.4%
-balls=5 pads=2 hits/s=1.97 perBall=0.393 recycles/ball/min=0.00 slow=0.3%
-balls=8 pads=2 hits/s=3.20 perBall=0.400 recycles/ball/min=0.00 slow=0.8%
-balls=12 pads=2 hits/s=5.18 perBall=0.432 recycles/ball/min=0.00 slow=0.8%
-balls=20 pads=2 hits/s=8.63 perBall=0.432 recycles/ball/min=0.00 slow=0.7%
-balls=35 pads=2 hits/s=16.97 perBall=0.485 recycles/ball/min=0.00 slow=1.7%
-balls=50 pads=2 hits/s=24.78 perBall=0.496 recycles/ball/min=0.00 slow=2.9%
-balls=75 pads=2 hits/s=4.05 perBall=0.054 recycles/ball/min=1.19 slow=63.4%
-balls=100 pads=2 hits/s=5.05 perBall=0.050 recycles/ball/min=1.85 slow=64.8%
-balls=1 pads=3 hits/s=0.47 perBall=0.467 recycles/ball/min=0.00 slow=0.3%
-balls=2 pads=3 hits/s=0.97 perBall=0.483 recycles/ball/min=0.00 slow=0.4%
-balls=3 pads=3 hits/s=1.48 perBall=0.494 recycles/ball/min=0.00 slow=0.5%
-balls=5 pads=3 hits/s=2.45 perBall=0.490 recycles/ball/min=0.00 slow=0.4%
-balls=8 pads=3 hits/s=3.97 perBall=0.496 recycles/ball/min=0.00 slow=0.4%
-balls=12 pads=3 hits/s=6.22 perBall=0.518 recycles/ball/min=0.00 slow=0.5%
-balls=20 pads=3 hits/s=10.65 perBall=0.532 recycles/ball/min=0.00 slow=0.6%
-balls=35 pads=3 hits/s=19.92 perBall=0.569 recycles/ball/min=0.00 slow=1.2%
-balls=50 pads=3 hits/s=29.02 perBall=0.580 recycles/ball/min=0.00 slow=1.7%
-balls=75 pads=3 hits/s=8.02 perBall=0.107 recycles/ball/min=0.43 slow=58.7%
-balls=100 pads=3 hits/s=9.00 perBall=0.090 recycles/ball/min=0.68 slow=63.3%
-balls=1 pads=4 hits/s=0.58 perBall=0.583 recycles/ball/min=0.00 slow=0.5%
-balls=2 pads=4 hits/s=1.02 perBall=0.508 recycles/ball/min=0.00 slow=0.1%
-balls=3 pads=4 hits/s=1.55 perBall=0.517 recycles/ball/min=0.00 slow=0.3%
-balls=5 pads=4 hits/s=2.62 perBall=0.523 recycles/ball/min=0.00 slow=0.3%
-balls=8 pads=4 hits/s=4.22 perBall=0.527 recycles/ball/min=0.00 slow=0.4%
-balls=12 pads=4 hits/s=6.67 perBall=0.556 recycles/ball/min=0.00 slow=0.5%
-balls=20 pads=4 hits/s=11.48 perBall=0.574 recycles/ball/min=0.00 slow=0.8%
-balls=35 pads=4 hits/s=20.72 perBall=0.592 recycles/ball/min=0.00 slow=1.0%
-balls=50 pads=4 hits/s=29.15 perBall=0.583 recycles/ball/min=0.00 slow=1.8%
-balls=75 pads=4 hits/s=9.08 perBall=0.121 recycles/ball/min=0.39 slow=54.3%
-balls=100 pads=4 hits/s=8.98 perBall=0.090 recycles/ball/min=0.88 slow=60.0%
-balls=1 pads=5 hits/s=0.48 perBall=0.483 recycles/ball/min=0.00 slow=0.2%
-balls=2 pads=5 hits/s=1.17 perBall=0.583 recycles/ball/min=0.00 slow=0.1%
-balls=3 pads=5 hits/s=1.73 perBall=0.578 recycles/ball/min=0.00 slow=0.3%
-balls=5 pads=5 hits/s=2.97 perBall=0.593 recycles/ball/min=0.00 slow=0.4%
-balls=8 pads=5 hits/s=4.58 perBall=0.573 recycles/ball/min=0.00 slow=0.5%
-balls=12 pads=5 hits/s=7.58 perBall=0.632 recycles/ball/min=0.00 slow=0.6%
-balls=20 pads=5 hits/s=12.95 perBall=0.647 recycles/ball/min=0.00 slow=0.7%
-balls=35 pads=5 hits/s=21.83 perBall=0.624 recycles/ball/min=0.00 slow=1.0%
-balls=50 pads=5 hits/s=30.62 perBall=0.612 recycles/ball/min=0.00 slow=1.6%
-balls=75 pads=5 hits/s=11.43 perBall=0.152 recycles/ball/min=0.43 slow=51.8%
-balls=100 pads=5 hits/s=8.95 perBall=0.089 recycles/ball/min=0.88 slow=61.2%
-balls=1 pads=6 hits/s=0.47 perBall=0.467 recycles/ball/min=0.00 slow=0.0%
-balls=2 pads=6 hits/s=1.17 perBall=0.583 recycles/ball/min=0.00 slow=0.5%
-balls=3 pads=6 hits/s=1.97 perBall=0.656 recycles/ball/min=0.00 slow=0.3%
-balls=5 pads=6 hits/s=3.50 perBall=0.700 recycles/ball/min=0.00 slow=0.2%
-balls=8 pads=6 hits/s=5.00 perBall=0.625 recycles/ball/min=0.00 slow=0.5%
-balls=12 pads=6 hits/s=7.98 perBall=0.665 recycles/ball/min=0.00 slow=0.4%
-balls=20 pads=6 hits/s=12.95 perBall=0.647 recycles/ball/min=0.00 slow=0.7%
-balls=35 pads=6 hits/s=22.93 perBall=0.655 recycles/ball/min=0.00 slow=0.8%
-balls=50 pads=6 hits/s=30.35 perBall=0.607 recycles/ball/min=0.00 slow=1.8%
-balls=75 pads=6 hits/s=15.47 perBall=0.206 recycles/ball/min=0.29 slow=44.4%
-balls=100 pads=6 hits/s=9.73 perBall=0.097 recycles/ball/min=0.81 slow=60.5%
-balls=1 pads=7 hits/s=0.67 perBall=0.667 recycles/ball/min=0.00 slow=0.3%
-balls=2 pads=7 hits/s=1.22 perBall=0.608 recycles/ball/min=0.00 slow=0.2%
-balls=3 pads=7 hits/s=1.70 perBall=0.567 recycles/ball/min=0.00 slow=0.1%
-balls=5 pads=7 hits/s=3.50 perBall=0.700 recycles/ball/min=0.00 slow=0.3%
-balls=8 pads=7 hits/s=5.72 perBall=0.715 recycles/ball/min=0.00 slow=0.4%
-balls=12 pads=7 hits/s=8.93 perBall=0.744 recycles/ball/min=0.00 slow=0.5%
-balls=20 pads=7 hits/s=13.13 perBall=0.657 recycles/ball/min=0.00 slow=0.8%
-balls=35 pads=7 hits/s=22.42 perBall=0.640 recycles/ball/min=0.00 slow=0.9%
-balls=50 pads=7 hits/s=31.15 perBall=0.623 recycles/ball/min=0.00 slow=1.5%
-balls=75 pads=7 hits/s=11.27 perBall=0.150 recycles/ball/min=0.28 slow=51.7%
-balls=100 pads=7 hits/s=9.48 perBall=0.095 recycles/ball/min=0.81 slow=61.3%
-balls=1 pads=8 hits/s=0.78 perBall=0.783 recycles/ball/min=0.00 slow=0.0%
-balls=2 pads=8 hits/s=1.53 perBall=0.767 recycles/ball/min=0.00 slow=0.1%
-balls=3 pads=8 hits/s=2.35 perBall=0.783 recycles/ball/min=0.00 slow=0.2%
-balls=5 pads=8 hits/s=3.77 perBall=0.753 recycles/ball/min=0.00 slow=0.3%
-balls=8 pads=8 hits/s=6.03 perBall=0.754 recycles/ball/min=0.00 slow=0.3%
-balls=12 pads=8 hits/s=9.27 perBall=0.772 recycles/ball/min=0.00 slow=0.5%
-balls=20 pads=8 hits/s=14.92 perBall=0.746 recycles/ball/min=0.00 slow=0.6%
-balls=35 pads=8 hits/s=22.82 perBall=0.652 recycles/ball/min=0.00 slow=0.9%
-balls=50 pads=8 hits/s=31.07 perBall=0.621 recycles/ball/min=0.00 slow=1.5%
-balls=75 pads=8 hits/s=14.20 perBall=0.189 recycles/ball/min=0.24 slow=46.1%
-balls=100 pads=8 hits/s=9.67 perBall=0.097 recycles/ball/min=0.93 slow=60.7%
-balls=1 pads=9 hits/s=0.72 perBall=0.717 recycles/ball/min=0.00 slow=0.2%
-balls=2 pads=9 hits/s=1.90 perBall=0.950 recycles/ball/min=0.00 slow=0.0%
-balls=3 pads=9 hits/s=2.55 perBall=0.850 recycles/ball/min=0.00 slow=0.1%
-balls=5 pads=9 hits/s=4.52 perBall=0.903 recycles/ball/min=0.00 slow=0.1%
-balls=8 pads=9 hits/s=6.45 perBall=0.806 recycles/ball/min=0.00 slow=0.3%
-balls=12 pads=9 hits/s=10.08 perBall=0.840 recycles/ball/min=0.00 slow=0.4%
-balls=20 pads=9 hits/s=16.08 perBall=0.804 recycles/ball/min=0.00 slow=0.5%
-balls=35 pads=9 hits/s=25.25 perBall=0.721 recycles/ball/min=0.00 slow=0.9%
-balls=50 pads=9 hits/s=31.70 perBall=0.634 recycles/ball/min=0.00 slow=1.8%
-balls=75 pads=9 hits/s=10.08 perBall=0.134 recycles/ball/min=0.36 slow=54.3%
-balls=100 pads=9 hits/s=10.30 perBall=0.103 recycles/ball/min=0.88 slow=60.2%
-balls=1 pads=10 hits/s=1.33 perBall=1.333 recycles/ball/min=0.00 slow=0.0%
-balls=2 pads=10 hits/s=2.25 perBall=1.125 recycles/ball/min=0.00 slow=0.0%
-balls=3 pads=10 hits/s=3.23 perBall=1.078 recycles/ball/min=0.00 slow=0.3%
-balls=5 pads=10 hits/s=5.32 perBall=1.063 recycles/ball/min=0.00 slow=0.3%
-balls=8 pads=10 hits/s=8.13 perBall=1.017 recycles/ball/min=0.00 slow=0.2%
-balls=12 pads=10 hits/s=11.60 perBall=0.967 recycles/ball/min=0.00 slow=0.3%
-balls=20 pads=10 hits/s=17.82 perBall=0.891 recycles/ball/min=0.00 slow=0.5%
-balls=35 pads=10 hits/s=29.00 perBall=0.829 recycles/ball/min=0.00 slow=0.7%
-balls=50 pads=10 hits/s=37.48 perBall=0.750 recycles/ball/min=0.00 slow=1.3%
-balls=75 pads=10 hits/s=15.33 perBall=0.204 recycles/ball/min=0.20 slow=46.9%
-balls=100 pads=10 hits/s=12.70 perBall=0.127 recycles/ball/min=0.64 slow=58.3%
-balls=1 pads=11 hits/s=1.23 perBall=1.233 recycles/ball/min=0.00 slow=0.0%
-balls=2 pads=11 hits/s=2.37 perBall=1.183 recycles/ball/min=0.00 slow=0.3%
-balls=3 pads=11 hits/s=3.35 perBall=1.117 recycles/ball/min=0.00 slow=0.3%
-balls=5 pads=11 hits/s=5.77 perBall=1.153 recycles/ball/min=0.00 slow=0.1%
-balls=8 pads=11 hits/s=8.43 perBall=1.054 recycles/ball/min=0.00 slow=0.4%
-balls=12 pads=11 hits/s=13.25 perBall=1.104 recycles/ball/min=0.00 slow=0.3%
-balls=20 pads=11 hits/s=20.12 perBall=1.006 recycles/ball/min=0.00 slow=0.4%
-balls=35 pads=11 hits/s=33.37 perBall=0.953 recycles/ball/min=0.00 slow=0.6%
-balls=50 pads=11 hits/s=44.35 perBall=0.887 recycles/ball/min=0.00 slow=0.9%
-balls=75 pads=11 hits/s=59.38 perBall=0.792 recycles/ball/min=0.00 slow=1.9%
-balls=100 pads=11 hits/s=33.53 perBall=0.335 recycles/ball/min=0.20 slow=32.8%
+balls=1 pads=1 hits/s=0.37 perBall=0.367 recycles/ball/min=0.00 slow=0.9% speed=422 bounce=307px ceiling/ball/min=0.00 ms/sim-s=0.5
+balls=2 pads=1 hits/s=0.70 perBall=0.350 recycles/ball/min=0.00 slow=0.8% speed=417 bounce=252px ceiling/ball/min=0.00 ms/sim-s=0.5
+balls=3 pads=1 hits/s=1.08 perBall=0.361 recycles/ball/min=0.00 slow=0.7% speed=413 bounce=219px ceiling/ball/min=0.00 ms/sim-s=0.4
+balls=5 pads=1 hits/s=1.68 perBall=0.337 recycles/ball/min=0.00 slow=0.6% speed=402 bounce=194px ceiling/ball/min=0.20 ms/sim-s=0.5
+balls=8 pads=1 hits/s=2.93 perBall=0.367 recycles/ball/min=0.00 slow=0.7% speed=393 bounce=163px ceiling/ball/min=0.50 ms/sim-s=0.6
+balls=12 pads=1 hits/s=4.58 perBall=0.382 recycles/ball/min=0.00 slow=0.9% speed=367 bounce=130px ceiling/ball/min=0.33 ms/sim-s=0.8
+balls=20 pads=1 hits/s=8.02 perBall=0.401 recycles/ball/min=0.00 slow=1.3% speed=318 bounce=78px ceiling/ball/min=0.20 ms/sim-s=1.6
+balls=35 pads=1 hits/s=15.43 perBall=0.441 recycles/ball/min=0.00 slow=2.4% speed=249 bounce=40px ceiling/ball/min=0.00 ms/sim-s=3.2
+balls=50 pads=1 hits/s=22.43 perBall=0.449 recycles/ball/min=0.00 slow=7.0% speed=155 bounce=18px ceiling/ball/min=0.00 ms/sim-s=6.7
+balls=75 pads=1 hits/s=3.08 perBall=0.041 recycles/ball/min=2.23 slow=63.5% speed=59 bounce=22px ceiling/ball/min=0.00 ms/sim-s=24.1
+balls=100 pads=1 hits/s=2.35 perBall=0.024 recycles/ball/min=2.69 slow=67.6% speed=59 bounce=34px ceiling/ball/min=0.00 ms/sim-s=37.3
+balls=1 pads=2 hits/s=0.42 perBall=0.417 recycles/ball/min=0.00 slow=0.3% speed=473 bounce=334px ceiling/ball/min=0.00 ms/sim-s=0.2
+balls=2 pads=2 hits/s=0.90 perBall=0.450 recycles/ball/min=0.00 slow=0.4% speed=452 bounce=300px ceiling/ball/min=2.00 ms/sim-s=0.2
+balls=3 pads=2 hits/s=1.45 perBall=0.483 recycles/ball/min=0.00 slow=0.4% speed=457 bounce=276px ceiling/ball/min=1.33 ms/sim-s=0.3
+balls=5 pads=2 hits/s=2.32 perBall=0.463 recycles/ball/min=0.00 slow=0.3% speed=438 bounce=219px ceiling/ball/min=0.80 ms/sim-s=0.4
+balls=8 pads=2 hits/s=3.87 perBall=0.483 recycles/ball/min=0.00 slow=0.5% speed=424 bounce=179px ceiling/ball/min=0.50 ms/sim-s=0.5
+balls=12 pads=2 hits/s=5.90 perBall=0.492 recycles/ball/min=0.00 slow=0.9% speed=406 bounce=151px ceiling/ball/min=0.83 ms/sim-s=0.8
+balls=20 pads=2 hits/s=10.22 perBall=0.511 recycles/ball/min=0.00 slow=0.9% speed=370 bounce=104px ceiling/ball/min=0.45 ms/sim-s=1.5
+balls=35 pads=2 hits/s=20.22 perBall=0.578 recycles/ball/min=0.00 slow=1.4% speed=311 bounce=57px ceiling/ball/min=0.31 ms/sim-s=2.9
+balls=50 pads=2 hits/s=28.93 perBall=0.579 recycles/ball/min=0.00 slow=2.3% speed=257 bounce=35px ceiling/ball/min=0.02 ms/sim-s=5.4
+balls=75 pads=2 hits/s=24.68 perBall=0.329 recycles/ball/min=0.16 slow=27.6% speed=106 bounce=19px ceiling/ball/min=0.00 ms/sim-s=20.0
+balls=100 pads=2 hits/s=9.98 perBall=0.100 recycles/ball/min=1.66 slow=57.5% speed=69 bounce=22px ceiling/ball/min=0.00 ms/sim-s=41.1
+balls=1 pads=3 hits/s=0.52 perBall=0.517 recycles/ball/min=0.00 slow=0.2% speed=472 bounce=231px ceiling/ball/min=0.00 ms/sim-s=0.2
+balls=2 pads=3 hits/s=1.25 perBall=0.625 recycles/ball/min=0.00 slow=0.8% speed=484 bounce=336px ceiling/ball/min=0.00 ms/sim-s=0.2
+balls=3 pads=3 hits/s=1.85 perBall=0.617 recycles/ball/min=0.00 slow=0.2% speed=485 bounce=268px ceiling/ball/min=0.67 ms/sim-s=0.3
+balls=5 pads=3 hits/s=3.00 perBall=0.600 recycles/ball/min=0.00 slow=0.4% speed=471 bounce=240px ceiling/ball/min=1.00 ms/sim-s=0.4
+balls=8 pads=3 hits/s=5.13 perBall=0.642 recycles/ball/min=0.00 slow=0.6% speed=455 bounce=200px ceiling/ball/min=1.75 ms/sim-s=0.6
+balls=12 pads=3 hits/s=8.05 perBall=0.671 recycles/ball/min=0.00 slow=0.5% speed=443 bounce=163px ceiling/ball/min=1.83 ms/sim-s=0.9
+balls=20 pads=3 hits/s=14.03 perBall=0.702 recycles/ball/min=0.00 slow=0.7% speed=410 bounce=114px ceiling/ball/min=1.60 ms/sim-s=1.6
+balls=35 pads=3 hits/s=25.13 perBall=0.718 recycles/ball/min=0.00 slow=1.1% speed=351 bounce=68px ceiling/ball/min=0.60 ms/sim-s=2.9
+balls=50 pads=3 hits/s=37.50 perBall=0.750 recycles/ball/min=0.00 slow=1.4% speed=305 bounce=45px ceiling/ball/min=0.14 ms/sim-s=4.5
+balls=75 pads=3 hits/s=57.38 perBall=0.765 recycles/ball/min=0.00 slow=3.2% speed=214 bounce=21px ceiling/ball/min=0.00 ms/sim-s=9.3
+balls=100 pads=3 hits/s=27.33 perBall=0.273 recycles/ball/min=0.26 slow=42.5% speed=87 bounce=15px ceiling/ball/min=0.00 ms/sim-s=34.6
+balls=1 pads=4 hits/s=0.62 perBall=0.617 recycles/ball/min=0.00 slow=0.9% speed=478 bounce=324px ceiling/ball/min=0.00 ms/sim-s=0.2
+balls=2 pads=4 hits/s=1.33 perBall=0.667 recycles/ball/min=0.00 slow=0.3% speed=511 bounce=290px ceiling/ball/min=0.50 ms/sim-s=0.3
+balls=3 pads=4 hits/s=2.13 perBall=0.711 recycles/ball/min=0.00 slow=0.3% speed=499 bounce=274px ceiling/ball/min=1.67 ms/sim-s=0.3
+balls=5 pads=4 hits/s=3.73 perBall=0.747 recycles/ball/min=0.00 slow=0.6% speed=491 bounce=256px ceiling/ball/min=1.80 ms/sim-s=0.4
+balls=8 pads=4 hits/s=6.17 perBall=0.771 recycles/ball/min=0.00 slow=0.2% speed=490 bounce=205px ceiling/ball/min=3.75 ms/sim-s=0.5
+balls=12 pads=4 hits/s=9.65 perBall=0.804 recycles/ball/min=0.00 slow=0.4% speed=471 bounce=172px ceiling/ball/min=3.50 ms/sim-s=1.1
+balls=20 pads=4 hits/s=16.27 perBall=0.813 recycles/ball/min=0.00 slow=0.6% speed=440 bounce=122px ceiling/ball/min=2.40 ms/sim-s=1.5
+balls=35 pads=4 hits/s=29.15 perBall=0.833 recycles/ball/min=0.00 slow=0.8% speed=393 bounce=79px ceiling/ball/min=1.66 ms/sim-s=2.9
+balls=50 pads=4 hits/s=42.40 perBall=0.848 recycles/ball/min=0.00 slow=1.1% speed=341 bounce=54px ceiling/ball/min=0.76 ms/sim-s=4.7
+balls=75 pads=4 hits/s=62.58 perBall=0.834 recycles/ball/min=0.00 slow=1.9% speed=273 bounce=32px ceiling/ball/min=0.17 ms/sim-s=8.2
+balls=100 pads=4 hits/s=80.07 perBall=0.801 recycles/ball/min=0.00 slow=4.4% speed=191 bounce=18px ceiling/ball/min=0.00 ms/sim-s=14.8
+balls=1 pads=5 hits/s=0.85 perBall=0.850 recycles/ball/min=0.00 slow=0.3% speed=530 bounce=317px ceiling/ball/min=3.00 ms/sim-s=0.2
+balls=2 pads=5 hits/s=1.63 perBall=0.817 recycles/ball/min=0.00 slow=0.1% speed=546 bounce=229px ceiling/ball/min=2.00 ms/sim-s=0.2
+balls=3 pads=5 hits/s=2.72 perBall=0.906 recycles/ball/min=0.00 slow=0.5% speed=528 bounce=271px ceiling/ball/min=3.33 ms/sim-s=0.3
+balls=5 pads=5 hits/s=4.70 perBall=0.940 recycles/ball/min=0.00 slow=0.1% speed=536 bounce=241px ceiling/ball/min=4.60 ms/sim-s=0.4
+balls=8 pads=5 hits/s=7.08 perBall=0.885 recycles/ball/min=0.00 slow=0.4% speed=508 bounce=201px ceiling/ball/min=3.50 ms/sim-s=0.5
+balls=12 pads=5 hits/s=11.15 perBall=0.929 recycles/ball/min=0.00 slow=0.4% speed=487 bounce=172px ceiling/ball/min=3.83 ms/sim-s=0.7
+balls=20 pads=5 hits/s=18.95 perBall=0.948 recycles/ball/min=0.00 slow=0.5% speed=462 bounce=129px ceiling/ball/min=3.30 ms/sim-s=1.2
+balls=35 pads=5 hits/s=33.33 perBall=0.952 recycles/ball/min=0.00 slow=0.7% speed=421 bounce=86px ceiling/ball/min=2.71 ms/sim-s=2.3
+balls=50 pads=5 hits/s=47.92 perBall=0.958 recycles/ball/min=0.00 slow=1.0% speed=370 bounce=57px ceiling/ball/min=1.20 ms/sim-s=3.6
+balls=75 pads=5 hits/s=70.83 perBall=0.944 recycles/ball/min=0.00 slow=1.5% speed=301 bounce=34px ceiling/ball/min=0.25 ms/sim-s=6.6
+balls=100 pads=5 hits/s=89.58 perBall=0.896 recycles/ball/min=0.00 slow=3.0% speed=223 bounce=21px ceiling/ball/min=0.04 ms/sim-s=14.3
+balls=1 pads=6 hits/s=1.07 perBall=1.067 recycles/ball/min=0.00 slow=0.0% speed=585 bounce=281px ceiling/ball/min=3.00 ms/sim-s=0.3
+balls=2 pads=6 hits/s=2.13 perBall=1.067 recycles/ball/min=0.00 slow=0.2% speed=586 bounce=247px ceiling/ball/min=3.00 ms/sim-s=0.3
+balls=3 pads=6 hits/s=3.03 perBall=1.011 recycles/ball/min=0.00 slow=0.3% speed=552 bounce=269px ceiling/ball/min=5.33 ms/sim-s=0.4
+balls=5 pads=6 hits/s=5.13 perBall=1.027 recycles/ball/min=0.00 slow=0.4% speed=536 bounce=219px ceiling/ball/min=4.00 ms/sim-s=0.5
+balls=8 pads=6 hits/s=8.35 perBall=1.044 recycles/ball/min=0.00 slow=0.3% speed=521 bounce=228px ceiling/ball/min=4.38 ms/sim-s=0.7
+balls=12 pads=6 hits/s=12.70 perBall=1.058 recycles/ball/min=0.00 slow=0.4% speed=516 bounce=180px ceiling/ball/min=4.50 ms/sim-s=0.9
+balls=20 pads=6 hits/s=21.75 perBall=1.087 recycles/ball/min=0.00 slow=0.4% speed=487 bounce=130px ceiling/ball/min=4.55 ms/sim-s=1.6
+balls=35 pads=6 hits/s=36.82 perBall=1.052 recycles/ball/min=0.00 slow=0.7% speed=431 bounce=86px ceiling/ball/min=2.89 ms/sim-s=3.0
+balls=50 pads=6 hits/s=51.57 perBall=1.031 recycles/ball/min=0.00 slow=0.9% speed=381 bounce=61px ceiling/ball/min=1.56 ms/sim-s=4.5
+balls=75 pads=6 hits/s=73.88 perBall=0.985 recycles/ball/min=0.00 slow=1.3% speed=311 bounce=36px ceiling/ball/min=0.47 ms/sim-s=8.5
+balls=100 pads=6 hits/s=93.80 perBall=0.938 recycles/ball/min=0.00 slow=2.3% speed=248 bounce=23px ceiling/ball/min=0.16 ms/sim-s=12.5
+balls=1 pads=7 hits/s=1.45 perBall=1.450 recycles/ball/min=0.00 slow=0.2% speed=642 bounce=217px ceiling/ball/min=2.00 ms/sim-s=0.2
+balls=2 pads=7 hits/s=2.52 perBall=1.258 recycles/ball/min=0.00 slow=0.1% speed=594 bounce=281px ceiling/ball/min=2.00 ms/sim-s=0.2
+balls=3 pads=7 hits/s=4.02 perBall=1.339 recycles/ball/min=0.00 slow=0.2% speed=596 bounce=226px ceiling/ball/min=4.67 ms/sim-s=0.3
+balls=5 pads=7 hits/s=6.25 perBall=1.250 recycles/ball/min=0.00 slow=0.2% speed=574 bounce=224px ceiling/ball/min=4.40 ms/sim-s=0.4
+balls=8 pads=7 hits/s=10.02 perBall=1.252 recycles/ball/min=0.00 slow=0.3% speed=559 bounce=202px ceiling/ball/min=4.75 ms/sim-s=0.7
+balls=12 pads=7 hits/s=14.63 perBall=1.219 recycles/ball/min=0.00 slow=0.3% speed=532 bounce=171px ceiling/ball/min=4.83 ms/sim-s=1.3
+balls=20 pads=7 hits/s=24.32 perBall=1.216 recycles/ball/min=0.00 slow=0.4% speed=506 bounce=132px ceiling/ball/min=5.05 ms/sim-s=2.0
+balls=35 pads=7 hits/s=40.60 perBall=1.160 recycles/ball/min=0.00 slow=0.6% speed=445 bounce=86px ceiling/ball/min=3.17 ms/sim-s=2.8
+balls=50 pads=7 hits/s=54.88 perBall=1.098 recycles/ball/min=0.00 slow=0.8% speed=401 bounce=65px ceiling/ball/min=2.40 ms/sim-s=4.6
+balls=75 pads=7 hits/s=78.48 perBall=1.046 recycles/ball/min=0.00 slow=1.2% speed=332 bounce=39px ceiling/ball/min=0.77 ms/sim-s=7.4
+balls=100 pads=7 hits/s=96.25 perBall=0.963 recycles/ball/min=0.00 slow=2.4% speed=250 bounce=24px ceiling/ball/min=0.28 ms/sim-s=11.1
+balls=1 pads=8 hits/s=1.43 perBall=1.433 recycles/ball/min=0.00 slow=0.0% speed=628 bounce=258px ceiling/ball/min=2.00 ms/sim-s=0.2
+balls=2 pads=8 hits/s=2.82 perBall=1.408 recycles/ball/min=0.00 slow=0.4% speed=613 bounce=248px ceiling/ball/min=4.00 ms/sim-s=0.3
+balls=3 pads=8 hits/s=4.38 perBall=1.461 recycles/ball/min=0.00 slow=0.1% speed=614 bounce=222px ceiling/ball/min=5.00 ms/sim-s=0.4
+balls=5 pads=8 hits/s=6.62 perBall=1.323 recycles/ball/min=0.00 slow=0.3% speed=585 bounce=224px ceiling/ball/min=5.20 ms/sim-s=0.5
+balls=8 pads=8 hits/s=10.92 perBall=1.365 recycles/ball/min=0.00 slow=0.1% speed=578 bounce=197px ceiling/ball/min=4.25 ms/sim-s=0.7
+balls=12 pads=8 hits/s=15.68 perBall=1.307 recycles/ball/min=0.00 slow=0.3% speed=557 bounce=170px ceiling/ball/min=6.08 ms/sim-s=1.0
+balls=20 pads=8 hits/s=26.18 perBall=1.309 recycles/ball/min=0.00 slow=0.4% speed=513 bounce=123px ceiling/ball/min=4.35 ms/sim-s=1.7
+balls=35 pads=8 hits/s=42.63 perBall=1.218 recycles/ball/min=0.00 slow=0.5% speed=454 bounce=89px ceiling/ball/min=3.71 ms/sim-s=3.1
+balls=50 pads=8 hits/s=58.05 perBall=1.161 recycles/ball/min=0.00 slow=0.8% speed=413 bounce=66px ceiling/ball/min=2.84 ms/sim-s=4.5
+balls=75 pads=8 hits/s=81.03 perBall=1.080 recycles/ball/min=0.00 slow=1.2% speed=331 bounce=38px ceiling/ball/min=0.84 ms/sim-s=7.3
+balls=100 pads=8 hits/s=100.40 perBall=1.004 recycles/ball/min=0.00 slow=2.1% speed=265 bounce=25px ceiling/ball/min=0.33 ms/sim-s=13.7
+balls=1 pads=9 hits/s=1.85 perBall=1.850 recycles/ball/min=0.00 slow=0.0% speed=697 bounce=207px ceiling/ball/min=2.00 ms/sim-s=0.3
+balls=2 pads=9 hits/s=3.70 perBall=1.850 recycles/ball/min=0.00 slow=0.1% speed=685 bounce=231px ceiling/ball/min=4.50 ms/sim-s=0.3
+balls=3 pads=9 hits/s=5.32 perBall=1.772 recycles/ball/min=0.00 slow=0.0% speed=673 bounce=205px ceiling/ball/min=3.00 ms/sim-s=0.4
+balls=5 pads=9 hits/s=8.10 perBall=1.620 recycles/ball/min=0.00 slow=0.3% speed=626 bounce=210px ceiling/ball/min=6.00 ms/sim-s=0.5
+balls=8 pads=9 hits/s=12.02 perBall=1.502 recycles/ball/min=0.00 slow=0.1% speed=589 bounce=187px ceiling/ball/min=6.25 ms/sim-s=0.7
+balls=12 pads=9 hits/s=17.57 perBall=1.464 recycles/ball/min=0.00 slow=0.3% speed=572 bounce=162px ceiling/ball/min=6.42 ms/sim-s=1.0
+balls=20 pads=9 hits/s=28.28 perBall=1.414 recycles/ball/min=0.00 slow=0.3% speed=532 bounce=134px ceiling/ball/min=5.85 ms/sim-s=1.6
+balls=35 pads=9 hits/s=45.40 perBall=1.297 recycles/ball/min=0.00 slow=0.5% speed=468 bounce=89px ceiling/ball/min=4.20 ms/sim-s=2.8
+balls=50 pads=9 hits/s=60.67 perBall=1.213 recycles/ball/min=0.00 slow=0.7% speed=410 bounce=63px ceiling/ball/min=2.76 ms/sim-s=4.2
+balls=75 pads=9 hits/s=83.88 perBall=1.118 recycles/ball/min=0.00 slow=1.2% speed=348 bounce=40px ceiling/ball/min=1.60 ms/sim-s=6.8
+balls=100 pads=9 hits/s=100.35 perBall=1.003 recycles/ball/min=0.00 slow=2.1% speed=266 bounce=25px ceiling/ball/min=0.54 ms/sim-s=13.0
+balls=1 pads=10 hits/s=1.90 perBall=1.900 recycles/ball/min=0.00 slow=0.0% speed=695 bounce=235px ceiling/ball/min=1.00 ms/sim-s=0.2
+balls=2 pads=10 hits/s=3.65 perBall=1.825 recycles/ball/min=0.00 slow=0.0% speed=684 bounce=203px ceiling/ball/min=2.50 ms/sim-s=0.5
+balls=3 pads=10 hits/s=5.17 perBall=1.722 recycles/ball/min=0.00 slow=0.2% speed=649 bounce=214px ceiling/ball/min=5.00 ms/sim-s=0.6
+balls=5 pads=10 hits/s=8.92 perBall=1.783 recycles/ball/min=0.00 slow=0.1% speed=658 bounce=214px ceiling/ball/min=5.20 ms/sim-s=0.7
+balls=8 pads=10 hits/s=12.90 perBall=1.613 recycles/ball/min=0.00 slow=0.1% speed=614 bounce=188px ceiling/ball/min=5.25 ms/sim-s=0.8
+balls=12 pads=10 hits/s=18.40 perBall=1.533 recycles/ball/min=0.00 slow=0.2% speed=576 bounce=161px ceiling/ball/min=5.67 ms/sim-s=1.0
+balls=20 pads=10 hits/s=28.67 perBall=1.433 recycles/ball/min=0.00 slow=0.3% speed=532 bounce=130px ceiling/ball/min=5.50 ms/sim-s=1.7
+balls=35 pads=10 hits/s=46.13 perBall=1.318 recycles/ball/min=0.00 slow=0.6% speed=464 bounce=85px ceiling/ball/min=3.69 ms/sim-s=3.1
+balls=50 pads=10 hits/s=61.65 perBall=1.233 recycles/ball/min=0.00 slow=0.7% speed=416 bounce=63px ceiling/ball/min=2.76 ms/sim-s=4.6
+balls=75 pads=10 hits/s=85.47 perBall=1.140 recycles/ball/min=0.00 slow=1.2% speed=348 bounce=39px ceiling/ball/min=1.59 ms/sim-s=8.3
+balls=100 pads=10 hits/s=100.27 perBall=1.003 recycles/ball/min=0.00 slow=2.6% speed=251 bounce=23px ceiling/ball/min=0.37 ms/sim-s=13.2
+balls=1 pads=11 hits/s=2.03 perBall=2.033 recycles/ball/min=0.00 slow=0.0% speed=708 bounce=298px ceiling/ball/min=6.00 ms/sim-s=0.3
+balls=2 pads=11 hits/s=3.83 perBall=1.917 recycles/ball/min=0.00 slow=0.3% speed=685 bounce=249px ceiling/ball/min=2.00 ms/sim-s=0.3
+balls=3 pads=11 hits/s=6.15 perBall=2.050 recycles/ball/min=0.00 slow=0.0% speed=709 bounce=210px ceiling/ball/min=3.00 ms/sim-s=0.4
+balls=5 pads=11 hits/s=9.53 perBall=1.907 recycles/ball/min=0.00 slow=0.1% speed=674 bounce=197px ceiling/ball/min=5.40 ms/sim-s=0.6
+balls=8 pads=11 hits/s=13.88 perBall=1.735 recycles/ball/min=0.00 slow=0.1% speed=632 bounce=188px ceiling/ball/min=6.88 ms/sim-s=0.8
+balls=12 pads=11 hits/s=19.93 perBall=1.661 recycles/ball/min=0.00 slow=0.2% speed=596 bounce=162px ceiling/ball/min=6.08 ms/sim-s=1.0
+balls=20 pads=11 hits/s=30.78 perBall=1.539 recycles/ball/min=0.00 slow=0.4% speed=545 bounce=129px ceiling/ball/min=5.60 ms/sim-s=1.7
+balls=35 pads=11 hits/s=48.45 perBall=1.384 recycles/ball/min=0.00 slow=0.5% speed=481 bounce=88px ceiling/ball/min=4.37 ms/sim-s=3.1
+balls=50 pads=11 hits/s=63.35 perBall=1.267 recycles/ball/min=0.00 slow=0.7% speed=415 bounce=62px ceiling/ball/min=2.80 ms/sim-s=5.0
+balls=75 pads=11 hits/s=86.75 perBall=1.157 recycles/ball/min=0.00 slow=1.1% speed=354 bounce=40px ceiling/ball/min=1.69 ms/sim-s=8.7
+balls=100 pads=11 hits/s=103.23 perBall=1.032 recycles/ball/min=0.00 slow=2.2% speed=269 bounce=25px ceiling/ball/min=0.65 ms/sim-s=11.9

@@ -1,5 +1,32 @@
 # Changelog
 
+## 0.2.2 — Machine refinement and long-term balance
+
+### Machine
+* **Pad layout rebuilt, bottom-up, 11 slots, no ceiling pads.** Purchase order: 1 bottom centre · 2 lowest right angled · 3 lowest left angled · 4 upper right angled · 5 upper left angled · 6 lowest right vertical · 7 lowest left vertical · 8 middle right · 9 middle left · 10 upper right · 11 upper left. Adjacent pads sit 4 px apart (never overlapping), every inactive slot shows its outline, Head Start "Starting Pads" fills the same order. Saves keep pad levels by slot index, so existing pads simply occupy the first N slots of the new order with their levels intact (no charge, no refund).
+* **Physics:** pad kick 320 → 300, max speed 850 → 800 (gravity unchanged). The "moderate" 250 / 800 candidate piled up (up to ~40–50 % stationary balls with the new geometry) so it was tuned back toward the old values; see `docs/physics-comparison.txt`. New cross-pad payout cooldown (0.05 s) so a ball touching two adjacent pads at a seam cannot be paid twice. Hit-rate table (`src/core/measured.ts`) re-measured on the new geometry.
+
+### Economy (re-calibrated after the geometry change, `docs/ECONOMY.md`)
+* The new geometry (more, better-placed pads, fewer ceiling losses) roughly doubled-to-tripled early hit rates: 25-minute income would have been $246/s and $70K earned (v0.2.1 target band: $10–50K, $30–100/s). Prices were raised modestly to bring it back: ball `24 × 1.3^n` (was 18 × 1.25^n), pad `150 × 6.5^(n−1)` (was 150 × 5.5^(n−1)), Ball Value upgrade base 300 → 450, Pad Efficiency 600 → 900. Tier ×3, pad level ×2, merge pricing and every upgrade effect unchanged. Fresh save at 25 min: ≈ $22K earned, ≈ $90/s, 3 pads, 7 merges.
+
+### Rebirth
+* **Growing threshold:** requirement for Rebirth #n+1 is `ceil(10,000,000 × 1.02^n)` run earnings (was a fixed $7.5M). The first Rebirth moved to $10M because the new geometry roughly doubles early hit rates (see Economy below); first Rebirth ≈ 95 min for the balanced simulated player. Reward formula unchanged: `floor(5 × sqrt(runEarnings / currentThreshold) × (1 + 0.1 × Core Rewards rank))`; passive bonus `1 + 0.01 × lifetimeCores`. No caps, cooldowns or minimum-time penalties.
+* The active run's threshold is stored in the save (`meta.currentThreshold`); a threshold change never moves the goalposts mid-run, and the new schedule applies from the next Rebirth. History entries record the threshold they were made under.
+* Rebirth screen shows run earnings, this requirement, reward, unspent Cores before/after, lifetime Cores before/after, passive bonus before/after, run duration, Rebirth number and the next requirement. The confirmation states what resets / what is kept and the next threshold.
+
+### Skill tree
+* Explicit per-rank prices are supported (`costs: []` on a node). **Starting Tier 50 / 250 / 1,250 Cores (1,550 total), Starting Pad Level 75 / 375 / 1,875 (2,325 total)**; effects and max ranks unchanged.
+* Rank price growth for formula-priced nodes 1.5 → 1.85 (early ranks stay cheap; whole tree 13.65K → 67.4K Cores) so completion takes months instead of weeks. Reasoning and simulation in `docs/ECONOMY.md`.
+* Inspector additionally shows total Cores remaining to max; root-label overlap fixed (branch spacing 96 → 112).
+* **Save version 3 → 4.** Purchased ranks are kept, nothing is charged retroactively, no Core balance can go negative. Historical spending is stored per node (`meta.nodeSpent`) and was rebuilt from the OLD price formula for v3 saves, so repricing never rewrites what a player actually paid. Imported/edited values are clamped to plausible price bounds.
+
+### Stats / UI
+* Statistics render run and lifetime values from one snapshot; lifetime can never display below the current run. Stats show the current run's Rebirth requirement. Header investigated for blur (no filter / backdrop-filter / mask / transform / opacity on any ancestor; verified at 2× DPR) — not reproducible; the solid header from 0.2.1 stays.
+
+### Tooling
+* `npm run prestige-sim` now compares configurations A–D and threshold growth 1.00–1.03; new `npm run casual-sim`, `scripts/physics-compare.ts`, richer `npm run measure` / `npm run bench` (bounce height, ceiling hits, stationary share).
+* Cache name `infinite-bounce-v0.2.2`.
+
 ## 0.2.1 — Economy rebalance and cumulative merge costs
 
 ### Merging
