@@ -80,7 +80,7 @@ All values live in `src/core/config.ts`.
 
 Strategy comparison, income at 60 min: balls ≈ $290K/s · pads ≈ $566K/s · padlevels ≈ $911K/s · balanced ≈ $35M/s · merge ≈ $71M/s.
 
-**Honest assessment:** early pacing (first ~12 minutes) matches the targets. After that, growth is faster than the brief's targets (the $1M gate arrives in ≈ 9–24 minutes depending on strategy) and **merging is a very strong lever** — a merge-first strategy ends up 2–3 orders of magnitude ahead of one that only buys balls. All five upgrade categories and pad levels are purchased by every strategy (none is irrelevant), and the many-balls playstyle remains functional (it reaches 49–50 balls and keeps growing), but it is much slower. This is the main balance question to settle with real play-testing; see §7.
+**Honest assessment:** early pacing (first ~12 minutes) matches the targets. After that, growth is faster than the brief's targets (the $1M gate arrives in ≈ 9–24 minutes depending on strategy; $1B in ≈ 35 minutes for the balanced strategy) and **merging is a very strong lever** — a merge-first strategy ends up 2–3 orders of magnitude ahead of one that only buys balls. All five upgrade categories and pad levels are purchased by every strategy (none is irrelevant), and the many-balls playstyle remains functional (it reaches 49–50 balls and keeps growing), but it is much slower. This is the main balance question to settle with real play-testing; see §7.
 
 Caveats: the simulator assumes instant purchases and the measured average hit model (no ball-specific luck); real play will be slower. Hit-rate beyond 50 balls is extrapolated linearly (optimistic) — capacity is 50 so it is unused.
 
@@ -94,7 +94,7 @@ Caveats: the simulator assumes instant purchases and the measured average hit mo
 Headless physics cost (this server's CPU, `npm run bench`): 50 balls ≈ 3.9 ms of CPU per *simulated second* (≈ 0.065 ms per 60 Hz frame). 75 balls fine; **100 balls with only 6 pads begins to pile up** (62 % slow), with 11 pads 100 balls stay lively (6 % slow) but 150 balls do not. Raising capacity beyond ~75–100 will need more pads/energy or a larger chamber. **Not tested on physical phones.**
 
 ## 7. Open questions / next balance steps
-* Slow the post-12-minute curve and/or raise the prestige threshold so the first prestige lands at 30–60 min. Roughly: with current costs a $1B gate is reached by the balanced strategy in ≈ 12–15 min; real players will be slower — pick after play-testing.
+* Slow the post-12-minute curve and/or raise the prestige threshold so the first prestige lands at 30–60 min. Simulator data for the balanced strategy: $100M run earnings at ≈ 18 min, $1B at ≈ 35 min, $10B at ≈ 48 min (perfect-reaction player; real players will be slower). A first-prestige gate somewhere in $1B–$10B would hit the 30–60 min target; confirm with play-testing before implementing.
 * Decide how strong merge-first should be relative to many-balls. Options: steeper ball cost growth, a per-tier hit-efficiency tweak, or capacity/“ball synergy” nodes in the skill tree.
 * Early game: the lone starter ball earns ≈ $0.4/s, so the first upgrade is affordable at ≈ 8 s only if the player buys the $3 Ball Value upgrade first.
 
