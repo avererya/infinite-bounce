@@ -1,49 +1,75 @@
-# Infinite Bounce v0.1.1 — Report
+# Infinite Bounce v0.2.0 "Rebirth" — Report
 
-(v0.1 feature/architecture summary is unchanged; see README.md and GAME_DESIGN.md. This report covers the v0.1.1 update.)
+Previous v0.1.1 report: see git history (`docs/REPORT.md` at 362dbcf). Full simulator tables: `docs/prestige-sim.md` / `.json`. All sim numbers are **simulated** (perfect-reaction buyer on the measured hit-rate table), not player data, and nothing was tested on a physical phone.
 
-## Top-screen blur: identified cause
-Not reproducible as header blur in headless Chrome, and I can't test a real phone. What *was* reproducible and what I changed:
-1. **Canvas sized in fractional CSS pixels** (v0.1 measured 390×622.5 at 390×844, 375×443.5 at 375×667 …). The browser resamples such a canvas, softening everything on it, including the dispenser and chamber top. Now floored to whole pixels.
-2. **Full-screen 45 % black overlay** shown whenever the pad-inspect sheet opened (a stray tap on the chamber opens it) dimmed the header and chamber — a plausible "faded top" in real play. The backdrop is now transparent.
-3. A glowing `text-shadow` on the cash value and a gradient header background — replaced with a solid opaque panel and no glow.
-4. iOS standalone `black-translucent` status bar (content under the status bar) → `black`; container height uses `100dvh`.
-Honest caveat: the original header gradient/CSS was opaque in v0.1, so if the blur you saw on-device persists, item 4 (status bar / safe-area behaviour) or a device-specific compositor issue are the remaining suspects — send a screenshot/device model and I'll dig further.
+## 1. Feature summary
+Rebirth (prestige) with Cores, a data-driven branching permanent skill tree (SVG, pan/zoom/pinch, bottom-sheet inspector), Head Start / Engineering / Income / Idle branches, upgradeable offline earnings, ball capacity up to 100, discounts with a $1 floor, a 5-slot nav (Machine, Upgrades, Skills, Rebirth, More→Stats/Settings), prestige stats and history, v1→v2 save migration, multi-prestige campaign simulator.
 
-## Layout changes
-Extra header top spacing `clamp(12px, 2.4vh, 24px)` (+ safe-area inset). At 390×844 the chamber area went 390×622.5 → 390×608 with no change in chamber scale (width-limited); on short screens (e.g. 375×667) the chamber is ~1 % smaller. Bottom nav/actions unchanged and reachable; no page scroll; min touch target 52 px. Checked at 320×568, 360×640, 375×667, 390×844, 412×915, 430×932 and 768×1024, each with and without a simulated 47 px/34 px notch/home-indicator inset (`scripts/layout-check.ts`, screenshots in `docs/screenshots/layout/`).
+## 2. Final threshold and formula
+* Eligible when **run** earnings ≥ `PRESTIGE.threshold` = **$50,000,000,000** (`src/core/config.ts`).
+* `cores = floor(5 × sqrt(runEarnings / threshold) × (1 + 0.1 × Core Rewards ranks))`; `PRESTIGE.rewardScale = 5`, `PRESTIGE.incomeBonusPerCore = 0.01`.
+* Passive bonus `1 + 0.01 × lifetimeCoresEarned` (spending never lowers it).
+* **Why $50B, not the proposed $1M:** the v0.1.1 simulator reached $1M in ~9 minutes. With the measured physics (re-measured for 75/100 balls) and the first-prestige target of 30–60 min for a balanced buyer: threshold → balanced / merge-first first prestige: $1B 17m/45m, $10B 25m/55m, $30B 33m/63m, **$50B 38m/~69m**, $100B 47m/77m, $1T 1h51m. Ball-, pad- and pad-level-first buyers need 3–4 h at $50B (they are far weaker players in this economy). Only `threshold` changed; `rewardScale` stayed at 5 so the first prestige always pays 5 Cores. No other parameter was silently changed (physics tuning is listed in section 11).
+* Note: another thread is slowing the base economy (first prestige target 90–120 min); it will recalibrate `PRESTIGE.threshold` against that curve using `simulateCampaign`.
 
-## Final merge cost configuration
-`mergeCost(T) = 50 × 8^(T−1)` in `CONFIG.merge` → T1→2 $50, T2→3 $400, T3→4 $3.2K, T4→5 $25.6K, T5→6 $205K, T6→7 $1.64M, T7→8 $13.1M. (Proposed ×3 growth was tested; see decisions.) `baseCost: 0` = free merging.
+## 3. Final tree configuration (`src/core/skillconfig.ts`)
+Root *Rebirth Core* (free, automatic). Rank price `ceil(base × 1.5^rank)`. Each node needs ≥1 rank of the preceding node.
+* **Income (green):** Ball Value +20 %/rank ×10 → Pad Income +15 % ×10 → Crit Chance +1 % ×10 (cap 100 % total) → Crit Power +0.25× ×10 → Global Income +25 % ×10 → Core Rewards +10 % ×10.
+* **Head Start (blue, next-run):** Starting Cash +$100 ×10 → Starting Balls +1 ×10 → Starting Pads +1 ×5 → Starting Tier +1 ×3 → Starting Pad Level +1 ×3 → Free Upgrade Levels +1 ×5 (all clamped to capacity / 11 slots / max tier / max level).
+* **Engineering (gold):** Ball Capacity +10 ×5 (→100) → Ball Discount 3 % ×10 → Pad Discount 3 % ×10 → Bounce Power +5 % ×5 (clamped, `maxBouncePower` 2.5) → Merge Discount 5 % ×10 → Upgrade Discount 3 % ×10 (all discounts ≤90 %, min price $1).
+* **Idle (purple):** Offline Efficiency +5 % ×10 (50→100 %) → Offline Duration +2 h ×10 (4→24 h) → Idle Mastery +10 % ×5 (offline-only ×1.5) → reserved, not purchasable: Automatic Merging, Automatic Purchasing, Smart Machine.
+* Within a category ranks add; Ball Value, Pad Income, Global Income and the Core bonus multiply with each other.
 
-## Merge button
-One tap → exactly one merge of the highest-tier affordable pair (fallback to lower tiers). Label `Merge T3→T4 / $3.2K`; tinted with the result tier's colour when ready; disabled showing the cheapest cost when pairs exist but none affordable; `need 2 alike` when no pair. Re-plans on every cash/inventory change. Burst effect (ring, sparks, tier-name float). No menu/confirmation/auto-merge. Verified through the real button in headless Chrome (disabled with no cash; one tap → −1 ball, +1 merge, correct cash).
+## 4. Core cost per branch (to max, `totalNodeCost`)
+Income 6,490 · Head Start 984 · Engineering 5,580 · Idle 597 · **whole tree 13,650 Cores** (reserved nodes excluded). With 5 Cores per minimum prestige, a casual player (a prestige or two a day) needs weeks to months; an optimiser who prestiges every few minutes needs hours (see §6/§7).
 
-## Economy comparison (simulator; income $/s at 5 / 15 / 30 / 60 min)
-Free merge (v0.1) → merge cost (v0.1.1):
-* merge-first: 43 / 3.3K / 2.1M / 71M → 5.7 / 78 / 32K / 43.7M
-* balls-first: 7 / 264 / 19.8K / 290K (unchanged; never merges within 60 min)
-* pads-first: 82 / 14K / 104K / 566K (unchanged)
-* pad-levels-first: 268 / 30K / 208K / 911K (unchanged)
-* balanced: 342 / 5.3M / 39M / 126M → 187 / 2.5M / 38M / 126M
-Merge-first's lead over balls-first: 6×/12×/106×/245× → 0.8×/0.3×/1.6×/150×. **Conclusion:** the cost eliminates merge-first dominance for the first ~30 minutes and merging stays clearly profitable (a balanced player is delayed ≈ 1 min per milestone), but long-run merge compounding (×3 tier value) is not neutralised — by 60 min merging strategies are still ~150× ahead of never-merging ones. Fixing that needs changes beyond this scope (e.g. the ×3 tier progression, which wasn't approved). First-prestige gate (balanced player, perfect reactions): $1B ≈ 18 min, $10B ≈ 27 min, $100B ≈ 50 min — still faster than the 30–60 min target for $1B; a gate around $10B–$100B would fit. Full tables: `docs/compare-output.txt`, `docs/sim-output.txt`.
+## 5. Save migration
+`saveVersion` 1→2: `MIGRATIONS[1]` adds an empty `meta`. Nothing is reset or charged; no retroactive Cores; a v0.1.x run whose `run.cashEarned` already exceeds the threshold is immediately eligible (not auto-prestiged). `sanitizeMeta` validates untrusted saves/imports: ranks only if prestiged, prerequisites enforced in tree order, unknown/reserved nodes dropped, `lifetimeCoresSpent` derived from ranks, unspent Cores capped at earned−spent, bounded history, loaded balls clamped to capacity. Corrupted saves fall back to the backup/new game (tested in the browser too).
 
-## Automated test results
-* `npm run typecheck` — pass
-* `npm test` — 8 files, **108 tests pass** (merge pricing/deduction, smart selection, fallback, no pairs, poor, max tier, rapid presses, inventory consistency, v0.1 save fixture compatibility, version/service-worker consistency, plus all existing physics/economy/save/offline/simulator tests)
-* `npm run build` — pass (≈ 129.5 KB JS / 42.4 KB gzip)
-* `scripts/layout-check.ts` — 14/14 viewport×safe-area configurations pass (header inside viewport, nothing overlaying it, no filter/blur/mask/opacity on header or ancestors, opaque background, whole-pixel canvas, nav reachable, no scroll, targets ≥ 44 px)
-* `scripts/browser-check.ts` — 0 console errors; 60 fps at 20/35/50 balls in headless software-rendered Chrome (**not a phone**); merge button behaviour verified.
+## 6. Simulation results (`npm run prestige-sim -- --hours 10`)
+Balanced buyer, balanced skill policy, **immediate** prestige: #1 at 38m (5 Cores), #5 at 2h10m (run 17m), #10 at 3h21m (12m), #25 at 5h22m (6m), #50 at 7h04m (2m49s), 1097 prestiges and 17.9K Cores at 10 h (all 171 affordable ranks bought, runs shrink to ~2 s).
+Prestige policies (balanced/balanced, 10 h): immediate 17.9K Cores · ×2 min-reward 329K · ×5 min-reward 1.53M · "rate" (prestige once Cores/min drops 8 %) only 106 Cores (the policy is too eager to wait; it never gets runs short).
+Purchase strategies (immediate): balanced 1098 prestiges · merge-first 11 · balls-first 2 · pads-first 3 · pad-levels-first 3.
+Skill policies (balanced purchase, immediate): income-only 56.7K Cores/3011 prestiges, balanced 17.9K, head-start-only 165, engineering-only 115, idle-only 110 (income-first is the strongest because it feeds Core Rewards and the passive bonus).
+Time to first threshold under permanent progress: no skills 38m · max Head Start 5m14s · whole tree maxed 10 s · maxed tree + 1M lifetime Cores 2 s.
+Snapshots at prestige 1/5/10/25/50 and 1 h/5 h/10 h are in `docs/prestige-sim.md` (duration, Cores, Cores/min, multiplier, ranks, starting income, active income, offline potential). **The 24 h snapshot was not produced**: the immediate-policy campaigns blow up numerically (>1e30 income) and a 24 h run didn't finish in reasonable time; everything beyond 10 h is extrapolation and long-term balance is **not proven**.
 
-## Known limitations
-* Long-run merge compounding remains (above). Mid-game still faster than the 30–60 min prestige target at a $1M gate.
-* Not tested on physical phones, so on-device blur/safe-area behaviour is unverified; safe-area insets were simulated by CSS variable override.
-* Two tabs open at once can overwrite each other's saves; offline rate is an EMA (unchanged from v0.1).
-* Pad-inspect sheet now has an invisible full-screen tap-catcher (tap outside to close).
+## 7. Balance concerns (runaway analysis — please read)
+1. **Short-run prestige farming is the dominant strategy once the tree is bought out.** Cores/min rises from 0.13 (#1) to ~1.8K because the per-prestige 5-Core floor is paid for ~2-second runs. There are no cooldowns/rising thresholds by design (spec), so this is expected, but it means the "weeks to months" tree is bought in hours by an optimising player, then the passive +1 %/Core grows without bound (17.9K Cores = ×179, 1.5M Cores = ×15.3K).
+2. **Head Start + tree maxed** makes a run take ~10 s; combined with lifetime Cores 2 s. Starting Tier + Starting Balls is a large part of that (11 tier-4 balls and 6 lvl-4 pads at start).
+3. **Core Rewards + lifetime bonus** is a positive feedback loop (more Cores → more income → bigger run → more Cores/prestige); with sqrt reward it is polynomial rather than exponential in prestige count, but at 1-minute runs it is still very fast.
+4. **Max offline** (24 h × 100 % × 1.5) pays 36 "income-hours"; offline potential in the tables is the *maximum* and is far above what active play earns early.
+5. Many balls vs merging: merge-first is still ~15× behind balanced in the early game, and ball-/pad-first never finish within 3 h at this threshold; discounts cannot make anything free ($1 floor).
+**Proposed fixes (not implemented, need design approval):** (a) a soft reward floor/minimum-run-time scaling (e.g. Cores × min(1, runSeconds/300)); (b) make the threshold scale with lifetime Cores or prestige count (spec forbids by default); (c) diminishing returns on the passive bonus (e.g. 1 + 0.01×C^0.9); (d) cap Core Rewards at +50 %; (e) offline ceiling relative to active income.
 
-## Decisions / deviations
-* Merge cost growth ×8 instead of the proposed ×3 (reason above; trivially configurable).
-* Merge button text is `Merge T→T+1` (tier numbers) to fit a 4-column button; full names are in the tooltip.
-* Save format and version are unchanged; v0.1 saves load as-is, no retroactive charges.
-* Simulator fix: "balanced" strategy no longer leaks state between runs (this changed some v0.1 baseline numbers slightly vs the original report).
-* PWA: cache `infinite-bounce-v0.1.1`, and the app reloads once when the new service worker takes over.
+## 8. Test results
+* `npm test`: **145 tests pass** (35 new in `tests/prestige.test.ts`: eligibility, reward, resets/preservation, atomicity and duplicate-award guard, stale confirmation, Head Start semantics, Core accounting, prerequisites, pricing 1,2,3,4,6,8,12,18,26,39, reserved nodes, crit cap, capacity 100, discount floor, offline, migration incl. over-threshold run, corrupted/tampered metas; physics stability now includes 75 and 100 balls).
+* `npm run typecheck` and `npm run build` clean.
+* `scripts/v02-check.ts`: **all 57 browser checks pass** (5 viewports 320×568…768×1024 × every screen: header/nav intact; tree locked/unlocked; mouse-drag pan, wheel zoom, CDP two-finger pinch, reset view; node inspector + buy; ineligible/eligible Rebirth, cancel, confirmation, 5 rapid confirm taps → one award, reload persistence; corrupted save).
+* `scripts/layout-check.ts`: all 14 viewport/safe-area configs pass with the 5-button nav. `scripts/browser-check.ts`: no console errors. Headless Chrome only; **not a physical phone**.
+* One existing test threshold was loosened (first upgrade ≤30 s → ≤40 s) because the re-tuned physics lowers early hit rates slightly (first upgrade ~33 s).
+
+## 9. Physics / render performance (`npm run bench`, this server CPU, physics only)
+| balls | 6 pads ms/sim-s | 11 pads ms/sim-s | slow % (6 pads) |
+|---|---|---|---|
+| 50 | 3.9 | 3.5 | 0.7 |
+| 75 | 6.1 | 5.8 | 1.4 |
+| 100 | 11.6 (0.19 ms/frame) | 9.1 | 3.1 |
+| 150 (unsupported) | 39.6 | 22.0 | 43 |
+Real ball-ball collisions are kept; no ball escapes at any count. Physics tuning for 100-ball liveliness: restitution 0.96, rest-kick every 0.25 s at 260, stuck 1.0 s, low-energy 3 s. Render FPS in headless software Chrome is not representative of phones; 100-ball render on a real phone is **unmeasured**.
+
+## 10. Known limitations
+* 24 h campaign snapshots missing (see §6); campaign model assumes a perfect-reaction buyer and the stationary hit-rate table.
+* Skill-tree node labels close to the root can overlap edges at the default zoom.
+* No automation, active boosts, equipment, extra chambers, achievements (out of scope).
+* Merge-first/ball-first/pad-first strategies are far weaker than balanced (carried over from v0.1.1).
+
+## 11. Decisions and deviations
+* Threshold $50B instead of the proposed $1M (see §2).
+* Physics constants retuned (needed for 100 balls) and the measured table regenerated, affecting early pacing slightly.
+* Passive Core bonus and everything else as specified; reserved automation nodes visible but not purchasable.
+* Prestige sim runs one-factor-at-a-time around the balanced baseline by default (`--full` runs the full 100-campaign cross product, very slow).
+* Coordination: the economy-rebalance thread will rebase on v0.2 and recalibrate; its `runMergeCount` must be reset in `performPrestige` and `mergeCostMultiplier` plugs into `getModifiers()` (v0.2 uses `priceMerge()` with the Merge Discount node).
+
+## 12. Next steps
+Decide on the farming mitigations in §7; recalibrate the threshold after the slower economy lands; real-device testing (header blur, 100-ball render); then automation nodes and active boosts.

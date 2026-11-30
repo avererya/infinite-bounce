@@ -29,8 +29,8 @@ const NAMED_TIERS: Array<Omit<TierDef, 'value'>> = [
 
 export const CONFIG = {
   /** app version (keep in sync with package.json and public/sw.js; a test enforces this) */
-  appVersion: '0.1.1',
-  saveVersion: 1,
+  appVersion: '0.2.0',
+  saveVersion: 2,
   saveKey: 'infinite-bounce:save',
   backupKey: 'infinite-bounce:save.bak',
 
@@ -52,7 +52,7 @@ export const CONFIG = {
   },
 
   merge: {
-    /** cash cost to merge two balls of tier T into one of tier T+1: baseCost * costGrowth^(T-1). Set baseCost 0 for free merging (v0.1 behaviour). */
+    /** cash cost to merge two balls of tier T into one of tier T+1: baseCost * costGrowth^(T-1). The minimum price (MIN_PRICE, $1) always applies; baseCost 0 ≈ v0.1's free merging. */
     baseCost: 50,
     costGrowth: 8,
   },
@@ -73,7 +73,8 @@ export const CONFIG = {
   crit: {
     baseChance: 0.05,
     baseMultiplier: 2,
-    maxChance: 0.75,
+    /** total crit chance (base + regular upgrade + skill tree) can never exceed this */
+    maxChance: 1,
   },
 
   upgrades: {
@@ -138,7 +139,7 @@ export const CONFIG = {
     fixedStep: 1 / 120,
     maxStepsPerFrame: 8,
     gravity: 700, // px/s^2
-    ballRestitution: 0.92,
+    ballRestitution: 0.96,
     wallRestitution: 0.8,
     padRestitution: 0.95,
     ballFrictionAir: 0.0002,
@@ -149,19 +150,20 @@ export const CONFIG = {
     /** random angle jitter on pad kicks (radians, +/-) */
     padKickJitter: 0.14,
     /** slow balls resting on a pad get popped (unpaid) after this interval (s) */
-    restKickInterval: 0.5,
-    restKickSpeed: 150,
+    restKickInterval: 0.25,
+    restKickSpeed: 260,
     /** per-ball-per-pad cooldown for income (s) */
     hitCooldown: 0.12,
     /** minimum approach speed (px/s) for a contact to count as a hit */
     minHitSpeed: 60,
     /** safe bounce power multiplier clamp */
-    maxBouncePower: 2.0,
+    /** total bounce power (regular upgrade + skill tree, additive) is clamped here; physics also clamps speed */
+    maxBouncePower: 2.5,
     /** recycling */
     stuckSpeed: 40, // px/s
-    stuckSeconds: 1.6,
+    stuckSeconds: 1.0,
     lowEnergySpeed: 120,
-    lowEnergySeconds: 5,
+    lowEnergySeconds: 3,
     /** trail length in samples */
     trailLength: 14,
     /** dispenser drop point */
@@ -197,3 +199,20 @@ export function tierDef(tier: number): TierDef {
 }
 
 export const PAD_LEVEL_COLORS = ['#7d8da3', '#4aa8ff', '#3dff9b', '#ffd84a', '#ff7a3d', '#ff4466', '#c277ff', '#ffffff'];
+
+/** Rebirth (prestige) tuning — all values centralized here. */
+export const PRESTIGE = {
+  /** total cash earned this run required to Rebirth (NOT current cash) */
+  threshold: 50_000_000_000,
+  /** baseCores = rewardScale × sqrt(runCashEarned / threshold); awarded = floor(baseCores × rewardMultiplier) */
+  rewardScale: 5,
+  /** every lifetime Core earned adds this much (additive) to the global income multiplier */
+  incomeBonusPerCore: 0.01,
+  /** how many completed runs are kept in the history list (lifetime aggregates are kept separately) */
+  historyMax: 50,
+  /** minimum run duration (s) to count as a "fastest prestige" record (guards against bogus values) */
+  minDurationRecord: 1,
+};
+
+/** Smallest price any discounted purchase can have. */
+export const MIN_PRICE = 1;

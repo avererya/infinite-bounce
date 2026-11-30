@@ -116,12 +116,15 @@ describe('merging', () => {
     mergeTier(s, 2);
     expect(s.balls.reduce((a, b) => a + 3 ** (b.tier - 1), 0)).toBeGreaterThan(before);
   });
-  it('free merging is still available by config (v0.1 behaviour)', () => {
+  it('merge price can be configured down to the minimum price but never to zero', () => {
     const cfg = CONFIG.merge as { baseCost: number };
     const old = cfg.baseCost; cfg.baseCost = 0;
     try {
       const s = newState(); setBalls(s, [1, 1]); s.cash = 0;
+      expect(mergeTier(s, 1)).toBeNull(); // minimum price is $1, so $0 cannot merge
+      s.cash = 1;
       expect(mergeTier(s, 1)).not.toBeNull();
+      expect(s.cash).toBe(0);
     } finally { cfg.baseCost = old; }
   });
 });

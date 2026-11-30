@@ -1,6 +1,8 @@
-import { CONFIG, UPGRADE_IDS } from './config';
+import { CONFIG, PRESTIGE, UPGRADE_IDS } from './config';
 import { PAD_SLOT_COUNT } from '../physics/geometry';
-import { defaultSettings, emptyStats, newState, type GameState, type Stats } from './state';
+import { coresSpentOnRanks, prereqsMet } from './skills';
+import { SKILL_NODES, ROOT_ID } from './skillconfig';
+import { defaultSettings, emptyStats, newMeta, newState, type GameState, type Meta, type PrestigeRecord, type Stats } from './state';
 
 /** Versioned save handling: serialize, validate/sanitize, migrate, import/export. */
 
@@ -8,7 +10,12 @@ export interface SaveEnvelope { v: number; savedAt: number; state: unknown }
 
 type Migration = (old: any) => any;
 /** migrations[n] upgrades a version-n state to version n+1 */
-export const MIGRATIONS: Record<number, Migration> = {};
+export const MIGRATIONS: Record<number, Migration> = {
+  // v1 (v0.1 / v0.1.1) -> v2 (v0.2.0 Rebirth): add permanent progression with valid, empty defaults.
+  // Nothing is reset or re-charged. The current run's earnings (run.cashEarned, tracked since v0.1) are kept as-is,
+  // so a player already past the prestige threshold is immediately eligible. No Cores are awarded retroactively.
+  1: (old) => ({ ...old, meta: newMeta() }),
+};
 
 const num = (x: unknown, d: number, min = 0, max = Number.MAX_VALUE): number =>
   typeof x === 'number' && Number.isFinite(x) ? Math.min(max, Math.max(min, x)) : d;
@@ -25,10 +32,49 @@ function sanitizeStats(x: any): Stats {
 
 export class SaveError extends Error {}
 
+/** Validate permanent progression: clamp ranks, enforce prerequisites, make Core accounting self-consistent. */
+export function sanitizeMeta(raw: any): Meta {
+  const r: any = raw && typeof raw === 'object' ? raw : {};
+  const m = newMeta();
+  m.prestiges = int(r.prestiges, 0, 0, 1e7);
+  const ranksRaw = r.skillRanks && typeof r.skillRanks === 'object' ? r.skillRanks : {};
+  if (m.prestiges >= 1) {
+    // SKILL_NODES is ordered so every node's prerequisites come first
+    for (const n of SKILL_NODES) {
+      if (n.id === ROOT_ID || n.reserved) continue;
+      const rank = int(ranksRaw[n.id], 0, 0, n.maxRank);
+      if (rank > 0 && prereqsMet(m, n)) m.skillRanks[n.id] = rank;
+    }
+  }
+  const spent = coresSpentOnRanks(m.skillRanks);
+  const earnedClaimed = int(r.lifetimeCoresEarned, 0, 0, 1e12);
+  m.lifetimeCoresEarned = Math.max(earnedClaimed, spent);
+  m.lifetimeCoresSpent = spent; // authoritative: derived from ranks
+  m.cores = Math.min(int(r.cores, 0, 0, 1e12), m.lifetimeCoresEarned - spent);
+  m.highestCoreReward = int(r.highestCoreReward, 0, 0, 1e12);
+  m.fastestPrestigeSeconds = num(r.fastestPrestigeSeconds, 0);
+  m.bestRunEarnings = num(r.bestRunEarnings, 0);
+  const hist: PrestigeRecord[] = [];
+  if (Array.isArray(r.history)) {
+    for (const h of r.history.slice(-PRESTIGE.historyMax)) {
+      if (!h || typeof h !== 'object') continue;
+      hist.push({
+        n: int(h.n, 0, 0, 1e7), at: num(h.at, 0, 0, 1e15), durationSeconds: num(h.durationSeconds, 0), runEarnings: num(h.runEarnings, 0),
+        cores: int(h.cores, 0, 0, 1e12), highestTier: Math.max(1, int(h.highestTier, 1, 1, CONFIG.tiers.maxTier)),
+        peakBalls: int(h.peakBalls, 0, 0, 100000), peakRate: num(h.peakRate, 0),
+      });
+    }
+  }
+  m.history = hist;
+  return m;
+}
+
 /** Validates & normalizes an untrusted state object. Throws SaveError if unusable. */
 export function sanitizeState(raw: any, now = Date.now()): GameState {
   if (!raw || typeof raw !== 'object') throw new SaveError('Save is not an object');
   const base = newState(now);
+  const meta = sanitizeMeta(raw.meta);
+  const capacity = CONFIG.balls.capacity + Math.round(SKILL_NODES.filter((n) => n.effect === 'ballCapacity').reduce((a, n) => a + n.effectPerRank * Math.min(meta.skillRanks[n.id] ?? 0, n.maxRank), 0));
 
   const balls: GameState['balls'] = [];
   const seen = new Set<number>();
@@ -43,7 +89,7 @@ export function sanitizeState(raw: any, now = Date.now()): GameState {
   }
   let nextId = Math.max(int(raw.nextBallId, 1, 1), ...[...seen, 0].map((n) => n + 1));
   for (const b of balls) if (!b.id) b.id = nextId++;
-  const capped = balls.slice(0, CONFIG.balls.capacity * 4);
+  const capped = balls.slice(0, capacity);
   if (capped.length === 0) capped.push({ id: nextId++, tier: 1 }); // never leave the player ball-less
 
   let padLevels = Array.isArray(raw.padLevels) ? raw.padLevels.map((l: unknown) => int(l, 1, 1, 1000)) : [];
@@ -81,6 +127,7 @@ export function sanitizeState(raw: any, now = Date.now()): GameState {
     lastActive: num(raw.lastActive, now, 0, 1e15),
     lastOfflineClaim: num(raw.lastOfflineClaim, 0, 0, 1e15),
     settings,
+    meta,
   };
 }
 

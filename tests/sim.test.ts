@@ -36,7 +36,7 @@ describe('economy simulator', () => {
   }
   it('early pacing targets: first upgrade and first ball arrive quickly', () => {
     const bal = simulate(STRATEGIES.find((s) => s.id === 'balanced')!, 600);
-    expect(bal.milestones.firstUpgrade).toBeLessThanOrEqual(30);
+    expect(bal.milestones.firstUpgrade).toBeLessThanOrEqual(40);
     expect(bal.milestones.firstBall).toBeGreaterThanOrEqual(10);
     expect(bal.milestones.firstBall).toBeLessThanOrEqual(45);
     expect(bal.milestones.firstPad).toBeLessThanOrEqual(180);

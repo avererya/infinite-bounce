@@ -69,7 +69,7 @@ describe('income formula', () => {
   });
   it('future multipliers default to 1', () => {
     const m = getModifiers(newState());
-    expect(m.permanentIncome).toBe(1);
+    expect(m.permanentGlobalIncome).toBe(1);
     expect(m.activeBoost).toBe(1);
   });
 });

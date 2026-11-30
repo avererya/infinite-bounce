@@ -32,6 +32,9 @@ export class RateTracker {
     this.state.seconds = Math.min(CONFIG.offline.historyCapSeconds, this.state.seconds + 1);
   }
 
+  /** true once the rolling HUD window holds a full set of samples (peak values are only recorded then) */
+  get windowFull(): boolean { return this.buckets.length >= CONFIG.stats.hudWindowSeconds; }
+
   /** rolling cash/sec for the HUD */
   get perSecond(): number {
     const n = this.buckets.length;

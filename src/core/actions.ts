@@ -1,6 +1,6 @@
 import { CONFIG, UPGRADE_IDS, type UpgradeId } from './config';
 import {
-  ballCapacity, ballCost, mergeCost, padCost, padUpgradeCost, upgradeCost, upgradeMaxLevel,
+  ballCapacity, priceBall, priceMerge, pricePad, pricePadUpgrade, priceUpgrade, upgradeMaxLevel,
 } from './economy';
 import { type GameState, type Stats } from './state';
 import { PAD_SLOT_COUNT } from '../physics/geometry';
@@ -38,7 +38,7 @@ export function recordHit(s: GameState, amount: number, crit: boolean): void {
 }
 
 // ----- balls -----
-export function nextBallCost(s: GameState): number { return ballCost(s.ballsPurchased); }
+export function nextBallCost(s: GameState): number { return priceBall(s); }
 export function ballsFull(s: GameState): boolean { return s.balls.length >= ballCapacity(s); }
 
 export function buyBall(s: GameState): number | null {
@@ -77,7 +77,7 @@ export type MergePlan =
  * the cheapest available merge, flagged 'poor'; otherwise 'none'.
  */
 export function planMerge(s: GameState): MergePlan {
-  const eligible = mergeablePairs(s).map((p) => ({ tier: p.tier, cost: mergeCost(p.tier) }));
+  const eligible = mergeablePairs(s).map((p) => ({ tier: p.tier, cost: priceMerge(s, p.tier) }));
   if (eligible.length === 0) return { kind: 'none' };
   const affordable = eligible.filter((e) => s.cash >= e.cost);
   if (affordable.length > 0) {
@@ -96,7 +96,7 @@ export function mergeTier(s: GameState, tier: number): MergeResult | null {
   const idxs: number[] = [];
   for (let i = 0; i < s.balls.length && idxs.length < 2; i++) if (s.balls[i].tier === tier) idxs.push(i);
   if (idxs.length < 2) return null;
-  const cost = mergeCost(tier);
+  const cost = priceMerge(s, tier);
   if (!spend(s, cost)) return null;
   const a = s.balls[idxs[0]], b = s.balls[idxs[1]];
   s.balls.splice(idxs[1], 1);
@@ -116,7 +116,7 @@ export function mergeBest(s: GameState): MergeResult | null {
 
 // ----- pads -----
 export function padsFull(s: GameState): boolean { return s.padLevels.length >= PAD_SLOT_COUNT; }
-export function nextPadCost(s: GameState): number { return padCost(s.padLevels.length); }
+export function nextPadCost(s: GameState): number { return pricePad(s); }
 
 export function buyPad(s: GameState): number | null {
   if (padsFull(s)) return null;
@@ -135,7 +135,7 @@ export function lowestPadSlot(s: GameState): number {
 
 export function upgradePad(s: GameState, slot: number): boolean {
   if (slot < 0 || slot >= s.padLevels.length) return false;
-  if (!spend(s, padUpgradeCost(s.padLevels[slot]))) return false;
+  if (!spend(s, pricePadUpgrade(s, s.padLevels[slot]))) return false;
   s.padLevels[slot]++;
   bumpBoth(s, (st) => { st.padUpgrades++; });
   return true;
@@ -152,7 +152,7 @@ export function upgradeAtMax(s: GameState, id: UpgradeId): boolean {
 }
 
 export function nextUpgradeCost(s: GameState, id: UpgradeId): number {
-  return upgradeCost(id, s.upgrades[id]);
+  return priceUpgrade(s, id, s.upgrades[id]);
 }
 
 /** Total cost to buy `count` levels (bounded by max level). Returns levels & cost. */
@@ -163,7 +163,7 @@ export function bulkUpgradeQuote(s: GameState, id: UpgradeId, count: number | 'm
   let levels = 0, cost = 0;
   const limit = count === 'max' ? 10000 : count;
   while (levels < limit && lvl < max) {
-    const c = upgradeCost(id, lvl);
+    const c = priceUpgrade(s, id, lvl);
     if (count === 'max') {
       if (cash < c) break;
       cash -= c;

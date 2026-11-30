@@ -1,0 +1,164 @@
+import { PRESTIGE, MIN_PRICE } from './config';
+import { ROOT_ID, SKILL_NODES, type SkillNodeDef } from './skillconfig';
+import type { GameState, Meta } from './state';
+
+export const NODE_BY_ID: Record<string, SkillNodeDef> = Object.fromEntries(SKILL_NODES.map((n) => [n.id, n]));
+
+/** rank of a node; the root is always rank 1 once the tree is unlocked */
+export function rankOf(meta: Pick<Meta, 'skillRanks'>, id: string): number {
+  if (id === ROOT_ID) return 1;
+  return meta.skillRanks[id] ?? 0;
+}
+
+/** Cores needed for the NEXT rank: ceil(baseCost × growth^currentRank) */
+export function rankCost(node: SkillNodeDef, currentRank: number): number {
+  return Math.ceil(node.baseCost * Math.pow(node.costGrowth, currentRank));
+}
+
+/** total Cores to buy every rank of a node */
+export function totalNodeCost(node: SkillNodeDef): number {
+  if (node.reserved) return 0;
+  let t = 0;
+  for (let r = 0; r < node.maxRank; r++) t += rankCost(node, r);
+  return t;
+}
+
+export function treeUnlocked(meta: Pick<Meta, 'prestiges'>): boolean {
+  return meta.prestiges >= 1;
+}
+
+export function prereqsMet(meta: Pick<Meta, 'skillRanks'>, node: SkillNodeDef): boolean {
+  return node.prereqs.every((p) => rankOf(meta, p) >= node.prereqRanks);
+}
+
+export type NodeStatus = 'locked' | 'reserved' | 'maxed' | 'available' | 'unaffordable';
+
+export function nodeStatus(meta: Meta, node: SkillNodeDef): NodeStatus {
+  if (node.reserved) return 'reserved';
+  if (node.id === ROOT_ID) return 'maxed';
+  if (!prereqsMet(meta, node)) return 'locked';
+  const r = rankOf(meta, node.id);
+  if (r >= node.maxRank) return 'maxed';
+  return meta.cores >= rankCost(node, r) ? 'available' : 'unaffordable';
+}
+
+export type BuyResult =
+  | { ok: true; cost: number; rank: number }
+  | { ok: false; reason: 'locked-tree' | 'unknown' | 'reserved' | 'prereq' | 'max' | 'funds' };
+
+/** Permanent purchase: spends Cores, never refunds. Does NOT touch lifetimeCoresEarned (so the passive bonus is unaffected). */
+export function buySkill(s: GameState, id: string): BuyResult {
+  const node = NODE_BY_ID[id];
+  const m = s.meta;
+  if (!node || id === ROOT_ID) return { ok: false, reason: 'unknown' };
+  if (!treeUnlocked(m)) return { ok: false, reason: 'locked-tree' };
+  if (node.reserved) return { ok: false, reason: 'reserved' };
+  if (!prereqsMet(m, node)) return { ok: false, reason: 'prereq' };
+  const r = rankOf(m, id);
+  if (r >= node.maxRank) return { ok: false, reason: 'max' };
+  const cost = rankCost(node, r);
+  if (!(m.cores >= cost)) return { ok: false, reason: 'funds' };
+  m.cores -= cost;
+  m.lifetimeCoresSpent += cost;
+  m.skillRanks[id] = r + 1;
+  return { ok: true, cost, rank: r + 1 };
+}
+
+/** total Cores spent according to purchased ranks (authoritative; used to validate saves) */
+export function coresSpentOnRanks(ranks: Record<string, number>): number {
+  let t = 0;
+  for (const [id, r] of Object.entries(ranks)) {
+    const n = NODE_BY_ID[id];
+    if (!n) continue;
+    for (let i = 0; i < r; i++) t += rankCost(n, i);
+  }
+  return t;
+}
+
+export function totalRanksPurchased(meta: Pick<Meta, 'skillRanks'>): number {
+  return Object.values(meta.skillRanks).reduce((a, b) => a + b, 0);
+}
+
+/** Aggregated, ready-to-use effect values from purchased ranks. All defaults are neutral. */
+export interface SkillEffects {
+  ballValueMult: number;
+  padIncomeMult: number;
+  globalIncomeMult: number;
+  critChanceAdd: number;
+  critPowerAdd: number;
+  coreRewardMult: number;
+  startCash: number;
+  startBalls: number;
+  startPads: number;
+  startTier: number;
+  startPadLevel: number;
+  freeUpgrades: number;
+  ballCapacityBonus: number;
+  ballDiscount: number;
+  padDiscount: number;
+  mergeDiscount: number;
+  upgradeDiscount: number;
+  bouncePowerAdd: number;
+  offlineEfficiencyBonus: number;
+  offlineHoursBonus: number;
+  idleMasteryMult: number;
+}
+
+const MAX_DISCOUNT = 0.9;
+
+export function skillEffects(meta: Pick<Meta, 'skillRanks'>): SkillEffects {
+  const e = (key: string): number => {
+    let total = 0;
+    for (const n of SKILL_NODES) if (n.effect === key && !n.reserved) total += n.effectPerRank * Math.min(rankOf(meta, n.id), n.maxRank);
+    return total;
+  };
+  return {
+    ballValueMult: 1 + e('ballValue'),
+    padIncomeMult: 1 + e('padIncome'),
+    globalIncomeMult: 1 + e('globalIncome'),
+    critChanceAdd: e('critChance'),
+    critPowerAdd: e('critPower'),
+    coreRewardMult: 1 + e('coreRewards'),
+    startCash: e('startCash'),
+    startBalls: Math.round(e('startBalls')),
+    startPads: Math.round(e('startPads')),
+    startTier: Math.round(e('startTier')),
+    startPadLevel: Math.round(e('startPadLevel')),
+    freeUpgrades: Math.round(e('freeUpgrades')),
+    ballCapacityBonus: Math.round(e('ballCapacity')),
+    ballDiscount: Math.min(MAX_DISCOUNT, e('ballDiscount')),
+    padDiscount: Math.min(MAX_DISCOUNT, e('padDiscount')),
+    mergeDiscount: Math.min(MAX_DISCOUNT, e('mergeDiscount')),
+    upgradeDiscount: Math.min(MAX_DISCOUNT, e('upgradeDiscount')),
+    bouncePowerAdd: e('bouncePower'),
+    offlineEfficiencyBonus: e('offlineEfficiency'),
+    offlineHoursBonus: e('offlineDuration'),
+    idleMasteryMult: 1 + e('idleMastery'),
+  };
+}
+
+/** discounted price, never below MIN_PRICE (free purchases are impossible) */
+export function discounted(base: number, discount: number): number {
+  return Math.max(MIN_PRICE, Math.ceil(base * (1 - discount)));
+}
+
+/** lifetime Core passive income bonus: 1 + lifetimeCoresEarned × 1% (additive; spending Cores never lowers it) */
+export function coreIncomeMultiplier(meta: Pick<Meta, 'lifetimeCoresEarned'>): number {
+  return 1 + meta.lifetimeCoresEarned * PRESTIGE.incomeBonusPerCore;
+}
+
+/** format a node's effect for a given rank, e.g. "+40%" */
+export function describeEffect(node: SkillNodeDef, rank: number): string {
+  const v = node.effectPerRank * rank;
+  const trim = (n: number) => n.toFixed(2).replace(/\.?0+$/, '');
+  switch (node.unit) {
+    case 'pct': return `+${Math.round(v * 100)}%`;
+    case 'pp': return `+${Math.round(v * 100)} pp`;
+    case 'mult': return `+${trim(v)}×`;
+    case 'cash': return `+$${v}`;
+    case 'hours': return `+${v} h`;
+    case 'tier': return `+${v} tier${v === 1 ? '' : 's'}`;
+    case 'level': return `+${v} level${v === 1 ? '' : 's'}`;
+    default: return node.effect === 'none' ? '—' : `+${v}`;
+  }
+}

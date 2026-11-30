@@ -32,7 +32,7 @@ function runWorld(balls: number, pads: number, seconds: number, seed = 3) {
 }
 
 describe('chamber stability', () => {
-  for (const n of [20, 35, 50]) {
+  for (const n of [20, 35, 50, 75, 100]) {
     it(`${n} balls stay inside, never exceed the speed clamp, and keep circulating`, () => {
       const pads = 5;
       const r = runWorld(n, pads, 60);

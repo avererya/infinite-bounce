@@ -9,7 +9,7 @@ import { PAD_SLOT_COUNT } from '../src/physics/geometry';
 
 const secArg = process.argv.indexOf('--seconds');
 const seconds = secArg > 0 ? Number(process.argv[secArg + 1]) : 60;
-const BALLS = [1, 2, 3, 5, 8, 12, 20, 35, 50];
+const BALLS = [1, 2, 3, 5, 8, 12, 20, 35, 50, 75, 100];
 const hps: number[][] = []; // [padCountIndex][ballIndex]
 const share: number[][] = []; // [padCount-1][slot]
 const diag: string[] = [];

@@ -11,16 +11,25 @@ import type { Stats } from '../core/state';
 import type { Game } from '../game';
 import { PAD_SLOT_COUNT } from '../physics/geometry';
 import { padColor, type Renderer } from '../render/renderer';
+import { RebirthView } from './rebirth';
+import { SkillTreeView } from './skilltree';
+import { BRANCH_INFO } from '../core/skillconfig';
+import { NODE_BY_ID, coreIncomeMultiplier, rankOf, treeUnlocked, totalRanksPurchased } from '../core/skills';
+import { prestigeEligible, type PrestigeResult } from '../core/prestige';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
+const SKILL_NAME = (id: string) => NODE_BY_ID[id].name;
+const SKILL_RANK = (m: Parameters<typeof rankOf>[0], id: string) => rankOf(m, id);
 
-type Screen = 'machine' | 'upgrades' | 'stats' | 'settings';
+type Screen = 'machine' | 'upgrades' | 'tree' | 'rebirth' | 'stats' | 'settings';
 
 export class UI {
   private screen: Screen = 'machine';
   private bulk: number | 'max' = 1;
   private upgradeEls = new Map<UpgradeId, { lv: HTMLElement; fx: HTMLElement; btn: HTMLButtonElement }>();
-  private sheetKind: 'pad' | null = null;
+  private sheetKind: 'pad' | 'node' | 'more' | null = null;
+  private tree!: SkillTreeView;
+  private rebirthView!: RebirthView;
   private sheetSlot = -1;
   private toastTimer = 0;
   private lastSlow = 0;
@@ -28,7 +37,12 @@ export class UI {
   private settingsBuilt = false;
 
   constructor(private game: Game, private renderer: Renderer) {
+    this.tree = new SkillTreeView($('tree-host'), game);
+    this.tree.onSelect = (id) => (id ? this.openNode(id) : this.closeSheet());
+    this.rebirthView = new RebirthView(game, () => this.show('tree'), (html, bind) => this.modal(html, bind), () => this.closeModal());
     this.bindNav();
+    $('tree-reset').addEventListener('click', () => this.tree.resetView());
+    $('tree-lock-go').addEventListener('click', () => this.show('rebirth'));
     this.buildUpgrades();
     this.bindActions();
     this.bindCanvas();
@@ -38,7 +52,7 @@ export class UI {
   // ---------- wiring ----------
   private bindNav() {
     document.querySelectorAll<HTMLButtonElement>('#nav button').forEach((b) => {
-      b.addEventListener('click', () => this.show(b.dataset.screen as Screen));
+      b.addEventListener('click', () => (b.dataset.screen === 'more' ? this.openMore() : this.show(b.dataset.screen as Screen)));
     });
     document.querySelectorAll<HTMLButtonElement>('#bulk-seg button').forEach((b) => {
       b.addEventListener('click', () => {
@@ -52,9 +66,10 @@ export class UI {
   show(s: Screen) {
     this.screen = s;
     document.querySelectorAll('.screen').forEach((e) => e.classList.toggle('active', e.id === 'screen-' + s));
-    document.querySelectorAll<HTMLElement>('#nav button').forEach((b) => b.classList.toggle('on', b.dataset.screen === s));
+    document.querySelectorAll<HTMLElement>('#nav button').forEach((b) => b.classList.toggle('on', b.dataset.screen === s || (b.dataset.screen === 'more' && (s === 'stats' || s === 'settings'))));
     this.closeSheet();
-    if (s === 'machine') window.dispatchEvent(new Event('resize'));
+    if (s === 'machine' || s === 'tree') window.dispatchEvent(new Event('resize'));
+    if (s === 'tree') requestAnimationFrame(() => { this.tree.resetView(); this.tree.update(); });
     this.refresh();
   }
 
@@ -100,7 +115,7 @@ export class UI {
         <span>Time away</span><span>${formatDuration(r.elapsedSeconds)}</span>
         <span>Eligible time</span><span>${formatDuration(r.eligibleSeconds)}${r.capped ? ` (max ${formatDuration(r.maxSeconds)})` : ''}</span>
         <span>Saved income rate</span><span>${formatMoney(r.rate)}/s</span>
-        <span>Offline efficiency</span><span>${Math.round(r.efficiency * 100)}%</span>
+        <span>Offline efficiency</span><span>${Math.round(r.efficiency * 100)}%${r.idleMastery > 1 ? ` × ${r.idleMastery.toFixed(1)} Idle Mastery` : ''}</span>
       </div>
       <p class="note" style="padding:0 0 10px;text-align:left">Your machine kept working while you were away. Earnings were added to your cash automatically.</p>
       <div class="btns"><button class="btn primary" id="m-ok" style="flex:1">Collect &amp; Play</button></div>`,
@@ -108,8 +123,8 @@ export class UI {
   }
 
   // ---------- sheets ----------
-  private openSheet(html: string) { $('sheet-body').innerHTML = html; $('sheet').classList.remove('hidden'); }
-  closeSheet() { $('sheet').classList.add('hidden'); this.sheetKind = null; this.sheetSlot = -1; this.renderer.selectedSlot = -1; }
+  private openSheet(html: string, passthrough = false) { $('sheet-body').innerHTML = html; $('sheet').classList.toggle('passthrough', passthrough); $('sheet').classList.remove('hidden'); }
+  closeSheet() { $('sheet').classList.add('hidden'); $('sheet').classList.remove('passthrough'); this.sheetKind = null; this.sheetSlot = -1; this.renderer.selectedSlot = -1; this.tree?.select(null); }
 
   private openPad(slot: number) {
     this.sheetKind = 'pad';
@@ -170,7 +185,7 @@ export class UI {
       const max = CONFIG.upgrades[id].maxLevel;
       els.lv.textContent = `Lv ${lvl}${Number.isFinite(max) ? ` / ${max}` : ''}`;
       if (upgradeAtMax(s, id)) {
-        els.fx.innerHTML = `Now <b>${this.fmtEffect(id, upgradeEffectValue(id, lvl))}</b> · MAX`;
+        els.fx.innerHTML = `Now <b>${this.fmtEffect(id, upgradeEffectValue(id, lvl, s))}</b> · MAX`;
         els.btn.disabled = true; els.btn.innerHTML = 'MAX';
         continue;
       }
@@ -178,7 +193,7 @@ export class UI {
       const label = this.bulk === 'max' ? bulkUpgradeQuote(s, id, 'max') : q;
       const shown = this.bulk === 'max' && label.levels === 0 ? { levels: 1, cost: nextUpgradeCost(s, id) } : label;
       const nextLvl = lvl + shown.levels;
-      els.fx.innerHTML = `Now <b>${this.fmtEffect(id, upgradeEffectValue(id, lvl))}</b> → Next <b>${this.fmtEffect(id, upgradeEffectValue(id, nextLvl))}</b>`;
+      els.fx.innerHTML = `Now <b>${this.fmtEffect(id, upgradeEffectValue(id, lvl, s))}</b> → Next <b>${this.fmtEffect(id, upgradeEffectValue(id, nextLvl, s))}</b>`;
       els.btn.disabled = s.cash < shown.cost;
       els.btn.innerHTML = `${formatMoney(shown.cost)}<small>+${shown.levels} level${shown.levels === 1 ? '' : 's'}</small>`;
     }
@@ -195,7 +210,15 @@ export class UI {
 
   private refreshStats() {
     const s = this.game.state;
-    $('stats-body').innerHTML = `<div class="grp">Current run</div>${this.statRows(s.run)}<div class="grp">Lifetime</div>${this.statRows(s.lifetime)}
+    const m = s.meta;
+    const row = (k: string, v: string) => `<div class="row"><span>${k}</span><b>${v}</b></div>`;
+    const prestigeRows = row('Total Rebirths', String(m.prestiges)) + row('Unspent Cores', formatNumber(m.cores)) + row('Lifetime Cores earned', formatNumber(m.lifetimeCoresEarned))
+      + row('Lifetime Cores spent', formatNumber(m.lifetimeCoresSpent)) + row('Permanent Core income bonus', `+${formatNumber((coreIncomeMultiplier(m) - 1) * 100)}% (×${formatNumber(coreIncomeMultiplier(m))})`)
+      + row('Skill ranks purchased', String(totalRanksPurchased(m))) + row('Fastest Rebirth', m.fastestPrestigeSeconds ? formatDuration(m.fastestPrestigeSeconds) : '—')
+      + row('Best single-run earnings', formatMoney(Math.max(m.bestRunEarnings, s.run.cashEarned))) + row('Highest Core reward', formatNumber(m.highestCoreReward))
+      + row('Current run duration', formatDuration(s.run.playSeconds)) + row('Lifetime cash earned', formatMoney(s.lifetime.cashEarned));
+    const hist = m.history.slice(-5).reverse().map((h) => `<div class="row"><span>#${h.n} · ${formatDuration(h.durationSeconds)} · ${tierDef(h.highestTier).name}, ${h.peakBalls} balls</span><b>${formatMoney(h.runEarnings)} → ${formatNumber(h.cores)}</b></div>`).join('');
+    $('stats-body').innerHTML = `<div class="grp">Rebirth &amp; Cores</div>${prestigeRows}${hist ? `<div class="grp">Recent Rebirths</div>${hist}` : ''}<div class="grp">Current run</div>${this.statRows(s.run)}<div class="grp">Lifetime</div>${this.statRows(s.lifetime)}
       <div class="grp">Income</div>
       <div class="row"><span>Cash / second (10s avg)</span><b>${formatMoney(this.game.rate.perSecond)}</b></div>
       <div class="row"><span>Saved offline rate</span><b>${formatMoney(representativeRate(s.rate))}/s</b></div>
@@ -263,6 +286,77 @@ export class UI {
     });
   }
 
+  // ---------- skill tree / rebirth / more ----------
+  private refreshTree() {
+    const m = this.game.state.meta;
+    $('tree-cores').textContent = formatNumber(m.cores);
+    $('tree-lock').classList.toggle('hidden', treeUnlocked(m));
+    this.tree.update();
+    if (this.sheetKind === 'node' && this.tree.selected) this.renderNode(this.tree.selected, false);
+  }
+
+  private openNode(id: string) {
+    this.sheetKind = 'node';
+    this.renderNode(id, true);
+  }
+
+  private renderNode(id: string, fresh: boolean) {
+    const d = SkillTreeView.details(this.game, id);
+    const n = d.node, m = this.game.state.meta;
+    const color = BRANCH_INFO[n.branch].color;
+    const unlocked = treeUnlocked(m);
+    const tag = n.reserved ? '<span class="tag">FUTURE</span>' : n.timing === 'nextRun' ? '<span class="tag next">NEXT RUN</span>' : n.id === 'rebirth' ? '' : '<span class="tag">INSTANT</span>';
+    let body: string;
+    if (n.id === 'rebirth') {
+      body = `<p class="ds">${n.desc}</p>`;
+    } else if (n.reserved) {
+      body = `<p class="ds">${n.desc} This slot is reserved and can't be purchased yet.</p>`;
+    } else {
+      const reqs = n.prereqs.map((p) => ({ name: SKILL_NAME(p), ok: unlocked && SKILL_RANK(m, p) >= n.prereqRanks }));
+      const nextTxt = n.timing === 'nextRun' ? 'Applies when you start your next run after a Rebirth — not to the current machine.' : 'Applies immediately.';
+      body = `<p class="ds">${n.desc}</p>
+        <div class="kv"><span>Rank</span><span>${d.rank} / ${n.maxRank}</span>
+        <span>Current effect</span><span>${d.current}</span>
+        <span>After next rank</span><span>${d.next}</span>
+        <span>Next rank price</span><span>${d.atMax ? '—' : formatNumber(d.cost) + ' Core' + (d.cost === 1 ? '' : 's')}</span>
+        <span>Requires</span><span>${reqs.map((r) => `<span style="color:${r.ok ? 'var(--good)' : 'var(--bad)'}">${r.name} ${r.ok ? '✓' : '✗'}</span>`).join(', ')}</span>
+        <span>Your Cores</span><span>${formatNumber(m.cores)}</span></div>
+        <div class="ds">${nextTxt}</div>
+        <button class="buy" id="node-buy" style="width:100%;margin-top:8px" ${d.status === 'available' && unlocked ? '' : 'disabled'}>${d.atMax ? 'MAXED' : !unlocked ? 'Unlocks after first Rebirth' : d.status === 'locked' ? 'Locked' : d.status === 'unaffordable' ? `Need ${formatNumber(d.cost)} Core${d.cost === 1 ? '' : 's'}` : `Buy rank ${d.rank + 1}<small>${formatNumber(d.cost)} Core${d.cost === 1 ? '' : 's'}</small>`}</button>
+        <p class="warn">Permanent: purchases cannot be refunded or respecced.</p>`;
+    }
+    const html = `<h3><span style="color:${color}">${n.icon}</span> ${n.name} ${tag}</h3>${body}`;
+    if (fresh || $('sheet-body').dataset.node !== id) { this.openSheet(html + '', true); $('sheet-body').dataset.node = id; }
+    else $('sheet-body').innerHTML = html;
+    $('node-buy')?.addEventListener('click', () => {
+      const r = this.game.buySkill(id);
+      if (!r.ok) this.toast('Cannot buy: ' + r.reason);
+      else this.toast(`${n.name} rank ${r.rank}`);
+      this.refreshTree();
+    });
+  }
+
+  private openMore() {
+    this.sheetKind = 'more';
+    this.openSheet(`<h3>More</h3>
+      <button class="menu-item" data-go="stats"><i>≣</i>Statistics</button>
+      <button class="menu-item" data-go="settings"><i>✿</i>Settings</button>
+      <div class="btns"><button class="btn" id="sheet-close" style="flex:1">Close</button></div>`);
+    $('sheet-body').querySelectorAll<HTMLButtonElement>('[data-go]').forEach((b) => b.addEventListener('click', () => this.show(b.dataset.go as Screen)));
+    $('sheet-body').querySelector('#sheet-close')!.addEventListener('click', () => this.closeSheet());
+  }
+
+  showRebirth(r: PrestigeResult) {
+    this.closeSheet();
+    this.tree.select(null);
+    this.modal(this.rebirthView.summaryHtml(r), (root) => {
+      root.querySelector('#rb-sum-ok')!.addEventListener('click', () => { this.closeModal(); this.show('machine'); });
+      root.querySelector('#rb-sum-tree')!.addEventListener('click', () => { this.closeModal(); this.show('tree'); });
+    });
+    this.show('machine');
+    this.refresh();
+  }
+
   // ---------- periodic refresh ----------
   /** cheap HUD update; call ~5 times per second */
   tick() {
@@ -280,7 +374,10 @@ export class UI {
 
     if (this.screen === 'machine') this.refreshActions();
     else if (this.screen === 'upgrades') this.refreshUpgrades();
+    else if (this.screen === 'tree') this.refreshTree();
+    else if (this.screen === 'rebirth') this.rebirthView.refresh();
     else if (this.screen === 'stats') { const now = performance.now(); if (now - this.lastSlow > 800 || !this.statsBuilt) { this.lastSlow = now; this.statsBuilt = true; this.refreshStats(); } }
+    $('rebirth-badge').classList.toggle('hidden', !prestigeEligible(s));
     if (this.sheetKind === 'pad') this.refreshPadSheetButtons();
   }
 
@@ -334,6 +431,8 @@ export class UI {
     if (this.screen === 'settings' && !this.settingsBuilt) { this.settingsBuilt = true; this.buildSettings(); }
     if (this.screen === 'settings') { /* static */ }
     if (this.screen === 'stats') { this.statsBuilt = true; this.refreshStats(); }
+    if (this.screen === 'rebirth') this.rebirthView.refresh();
+    if (this.screen === 'tree') this.refreshTree();
     this.tick();
   }
 }

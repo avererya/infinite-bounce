@@ -1,6 +1,6 @@
 import { CONFIG } from './config';
 import { addCash } from './actions';
-import { getModifiers } from './economy';
+import { skillEffects } from './skills';
 import { representativeRate } from './rate';
 import type { GameState } from './state';
 
@@ -13,22 +13,25 @@ export interface OfflineReport {
   capped: boolean;
   rate: number;
   efficiency: number;
+  /** Idle Mastery offline-only multiplier (1 = none) */
+  idleMastery: number;
   earnings: number;
 }
 
 export function offlineLimits(s: GameState) {
-  const m = getModifiers(s);
+  const fx = skillEffects(s.meta);
   return {
-    maxSeconds: (CONFIG.offline.maxHours + m.offlineHoursBonus) * 3600,
-    efficiency: Math.min(1, CONFIG.offline.efficiency + m.offlineEfficiencyBonus),
+    maxSeconds: (CONFIG.offline.maxHours + fx.offlineHoursBonus) * 3600,
+    efficiency: Math.min(1, CONFIG.offline.efficiency + fx.offlineEfficiencyBonus),
+    idleMastery: fx.idleMasteryMult,
   };
 }
 
 /** Pure calculation. */
 export function computeOffline(s: GameState, now: number): OfflineReport {
-  const { maxSeconds, efficiency } = offlineLimits(s);
+  const { maxSeconds, efficiency, idleMastery } = offlineLimits(s);
   const rate = representativeRate(s.rate);
-  const base = { awarded: false, elapsedSeconds: 0, eligibleSeconds: 0, maxSeconds, capped: false, rate, efficiency, earnings: 0 };
+  const base = { awarded: false, elapsedSeconds: 0, eligibleSeconds: 0, maxSeconds, capped: false, rate, efficiency, idleMastery, earnings: 0 };
   const rawMs = now - s.lastActive;
   if (!Number.isFinite(rawMs) || rawMs < 0) return { ...base, reason: 'negative-time' };
   const elapsed = rawMs / 1000;
@@ -38,7 +41,8 @@ export function computeOffline(s: GameState, now: number): OfflineReport {
   base.eligibleSeconds = eligible;
   base.capped = elapsed > maxSeconds;
   if (rate <= 0) return { ...base, reason: 'no-history' };
-  const earnings = rate * eligible * efficiency;
+  // representativeRate is measured from real earnings, so it already contains every active/permanent income multiplier
+  const earnings = rate * eligible * efficiency * idleMastery;
   if (!(earnings > 0)) return { ...base, reason: 'no-income' };
   return { ...base, awarded: true, earnings };
 }

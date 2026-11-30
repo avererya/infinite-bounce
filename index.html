@@ -45,6 +45,14 @@
         <div id="upgrade-list" class="list"></div>
         <p class="note">Regular upgrades will reset during future prestige events.</p>
       </section>
+      <section id="screen-tree" class="screen">
+        <div class="panel-head"><h2>Skill Tree</h2>
+          <div class="tree-tools"><span class="chip cores-chip"><span class="chip-k">Cores</span><span id="tree-cores">0</span></span><button class="btn small" id="tree-reset" aria-label="Center the tree view">Center</button></div>
+        </div>
+        <div id="tree-host" class="tree-host"></div>
+        <div id="tree-lock" class="tree-lock hidden"><div class="card col"><div class="nm">Skill Tree locked</div><div class="ds">Complete your first Rebirth to unlock permanent upgrades.</div><button class="btn primary" id="tree-lock-go">Go to Rebirth</button></div></div>
+      </section>
+      <section id="screen-rebirth" class="screen"><div class="panel-head"><h2>Rebirth</h2><span class="chip cores-chip"><span class="chip-k">Cores</span><span id="rb-cores">0</span></span></div><div id="rebirth-body" class="list"></div></section>
       <section id="screen-stats" class="screen"><div class="panel-head"><h2>Statistics</h2></div><div id="stats-body" class="list"></div></section>
       <section id="screen-settings" class="screen"><div class="panel-head"><h2>Settings</h2></div><div id="settings-body" class="list"></div></section>
     </main>
@@ -52,8 +60,9 @@
     <nav id="nav">
       <button data-screen="machine" class="on"><i>⚙</i><span>Machine</span></button>
       <button data-screen="upgrades"><i>▲</i><span>Upgrades</span></button>
-      <button data-screen="stats"><i>≡</i><span>Stats</span></button>
-      <button data-screen="settings"><i>✦</i><span>Settings</span></button>
+      <button data-screen="tree"><i>✦</i><span>Skills</span></button>
+      <button data-screen="rebirth"><i>↻</i><span>Rebirth</span><b class="badge hidden" id="rebirth-badge"></b></button>
+      <button data-screen="more" id="nav-more"><i>≡</i><span>More</span></button>
     </nav>
   </div>
 

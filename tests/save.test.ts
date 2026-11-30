@@ -166,8 +166,8 @@ describe('v0.1 save compatibility', () => {
     mergeBest(s);
     expect(s.cash).toBe(before - mergeCost(3));
   });
-  it('saves written now still load (round trip) and the save version is unchanged', () => {
-    expect(CONFIG.saveVersion).toBe(1);
+  it('saves written now still load (round trip)', () => {
+    expect(CONFIG.saveVersion).toBe(2);
     const s = deserialize(v01);
     expect(deserialize(serialize(s)).balls).toEqual(s.balls);
   });

@@ -3,13 +3,11 @@ import {
   nextBallCost, nextPadCost, nextUpgradeCost, padsFull, upgradeAtMax, upgradePad,
 } from '../core/actions';
 import { CONFIG, UPGRADE_IDS, tierValue } from '../core/config';
-import {
-  ballValueMult, expectedCritFactor, getModifiers, mergeCost, padEfficiencyMult, padMultiplier, padUpgradeCost,
-} from '../core/economy';
+import { expectedCritFactor, hitMultiplier, padMultiplier, priceMerge, pricePadUpgrade, stateBouncePower } from '../core/economy';
 import { cloneState, newState, type GameState } from '../core/state';
 import { hitsPerSecond, slotShare } from './hitmodel';
 
-/** Expected cash/second for a state using the measured physics hit model. */
+/** Expected cash/second for a state using the measured physics hit model and the shared economy formulas. */
 export function incomeRate(s: GameState): number {
   const n = s.balls.length, p = s.padLevels.length;
   if (n === 0 || p === 0) return 0;
@@ -17,14 +15,12 @@ export function incomeRate(s: GameState): number {
   const meanBall = s.balls.reduce((a, b) => a + tierValue(b.tier), 0) / n;
   const share = slotShare(p);
   const padMean = share.reduce((a, sh, i) => a + sh * padMultiplier(s.padLevels[i]), 0);
-  const m = getModifiers(s);
-  return hps * meanBall * padMean * ballValueMult(s.upgrades.ballValue) * padEfficiencyMult(s.upgrades.padEfficiency)
-    * m.permanentIncome * m.activeBoost * expectedCritFactor(s);
+  return hps * meanBall * padMean * hitMultiplier(s) * expectedCritFactor(s);
 }
 
 /** Bounce Power makes balls livelier -> slightly more hits. Conservative assumed effect (see GAME_DESIGN.md). */
 function bouncePowerHitFactor(s: GameState): number {
-  return 1 + 0.5 * CONFIG.upgrades.bouncePower.perLevel * s.upgrades.bouncePower;
+  return 1 + 0.5 * (stateBouncePower(s) - 1);
 }
 
 export type Action = { kind: string; run: () => boolean };
@@ -48,7 +44,7 @@ function itemInfo(s: GameState, item: Item): { avail: boolean; cost: number; buy
   switch (item) {
     case 'ball': return { avail: !ballsFull(s), cost: nextBallCost(s), buy: () => buyBall(s) !== null };
     case 'pad': return { avail: !padsFull(s), cost: nextPadCost(s), buy: () => buyPad(s) !== null };
-    case 'padUp': { const slot = lowestPadSlot(s); return { avail: true, cost: padUpgradeCost(s.padLevels[slot]), buy: () => upgradePad(s, slot) }; }
+    case 'padUp': { const slot = lowestPadSlot(s); return { avail: true, cost: pricePadUpgrade(s, s.padLevels[slot]), buy: () => upgradePad(s, slot) }; }
     case 'upgrade': {
       const u = cheapestUpgrade(s);
       return { avail: !!u, cost: u ? u.cost : Infinity, buy: () => !!u && buyUpgrade(s, u.id, 1) > 0 };
@@ -129,12 +125,12 @@ function roi(): Strategy {
       const cands: Cand[] = [];
       const gain = (f: (t: GameState) => void) => { const t = cloneState(s); f(t); return incomeRate(t) - base; };
       for (const { tier } of mergeablePairs(s)) {
-        const cost = mergeCost(tier);
+        const cost = priceMerge(s, tier);
         cands.push({ cost, gain: gain((t) => { t.cash = 1e300; mergeTier(t, tier); }), buy: () => mergeTier(s, tier) !== null });
       }
       if (!ballsFull(s)) cands.push({ cost: nextBallCost(s), gain: gain((t) => { t.balls.push({ id: 9e6, tier: 1 }); }), buy: () => buyBall(s) !== null });
       if (!padsFull(s)) cands.push({ cost: nextPadCost(s), gain: gain((t) => { t.padLevels.push(1); }), buy: () => buyPad(s) !== null });
-      { const slot = lowestPadSlot(s); cands.push({ cost: padUpgradeCost(s.padLevels[slot]), gain: gain((t) => { t.padLevels[slot]++; }), buy: () => upgradePad(s, slot) }); }
+      { const slot = lowestPadSlot(s); cands.push({ cost: pricePadUpgrade(s, s.padLevels[slot]), gain: gain((t) => { t.padLevels[slot]++; }), buy: () => upgradePad(s, slot) }); }
       for (const id of UPGRADE_IDS) {
         if (upgradeAtMax(s, id)) continue;
         cands.push({ cost: nextUpgradeCost(s, id), gain: gain((t) => { t.upgrades[id]++; }), buy: () => buyUpgrade(s, id, 1) > 0 });

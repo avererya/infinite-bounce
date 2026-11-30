@@ -25,6 +25,7 @@ const game = new Game(storage(), renderer, {
   changed: () => ui?.refresh(),
   offline: (r) => { if (ui) ui.showOffline(r); else pendingOffline = r; },
   toast: (m) => ui?.toast(m),
+  rebirth: (r) => ui?.showRebirth(r),
 });
 
 function resize() {

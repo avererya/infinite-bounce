@@ -1,0 +1,145 @@
+import { PRESTIGE, tierDef } from '../core/config';
+import { formatDuration, formatMoney, formatNumber } from '../core/format';
+import { nextCoreProgress, prestigeEligible, prestigeReward, startingLoadout, type PrestigeResult } from '../core/prestige';
+import { coreIncomeMultiplier, treeUnlocked } from '../core/skills';
+import type { Game } from '../game';
+
+const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
+const pct = (m: number) => `+${formatNumber((m - 1) * 100)}%`;
+
+/** The Rebirth (prestige) screen. Skeleton is built once; numbers are updated in place so taps are never lost. */
+export class RebirthView {
+  private built = false;
+  constructor(private game: Game, private openTree: () => void, private confirm: (html: string, bind: (root: HTMLElement) => void) => void, private closeModal: () => void) {}
+
+  private build() {
+    const body = $('rebirth-body');
+    body.innerHTML = `
+      <div class="card col" id="rb-intro">
+        <div class="nm">Rebirth</div>
+        <div class="ds">Reset your machine to earn <b>Cores</b>, a permanent currency. Every Core you ever earn permanently adds <b>+1% income</b>, and Cores buy permanent skill-tree upgrades. You can Rebirth any time you are eligible — there is no cooldown and no rising requirement.</div>
+      </div>
+
+      <div class="card col" id="rb-progress-card">
+        <div class="row" style="border:0;padding:0"><span>Run earnings</span><b id="rb-earned">$0</b></div>
+        <div class="bar"><i id="rb-bar"></i></div>
+        <div class="row" style="border:0;padding:0"><span id="rb-req-label">Required</span><b id="rb-req">$1M</b></div>
+        <div class="ds" id="rb-first-preview"></div>
+      </div>
+
+      <div class="card col hidden" id="rb-ready-card">
+        <div class="ds" style="text-align:center">Rebirth now to receive</div>
+        <div class="big" style="text-align:center" id="rb-reward">0 Cores</div>
+        <div class="kv" id="rb-kv"></div>
+        <div class="ds">Progress to the next extra Core</div>
+        <div class="bar thin"><i id="rb-next-bar"></i></div>
+        <div class="ds" id="rb-next-txt"></div>
+      </div>
+
+      <button class="btn primary rb-go" id="rb-go" disabled>Rebirth</button>
+      <button class="btn rb-tree" id="rb-tree">Open Skill Tree</button>
+
+      <div class="card col" id="rb-next-run">
+        <div class="nm">Your next run starts with</div>
+        <div class="ds" id="rb-loadout"></div>
+      </div>
+
+      <div class="grp">What resets</div>
+      <div class="ds list-ds">Cash · balls and tiers · pads and pad levels · regular cash upgrades · run statistics and income history.</div>
+      <div class="grp">What stays forever</div>
+      <div class="ds list-ds">Cores (spent and unspent) · skill-tree purchases · lifetime statistics · prestige history · settings.</div>
+      <p class="note" id="rb-footnote"></p>`;
+    $('rb-go').addEventListener('click', () => this.askConfirm());
+    $('rb-tree').addEventListener('click', () => this.openTree());
+    this.built = true;
+  }
+
+  refresh() {
+    if (!this.built) this.build();
+    const s = this.game.state, m = s.meta;
+    const eligible = prestigeEligible(s);
+    const earned = s.run.cashEarned;
+    $('rb-earned').textContent = formatMoney(earned);
+    $('rb-req').textContent = formatMoney(PRESTIGE.threshold);
+    ($('rb-bar') as HTMLElement).style.width = `${Math.min(100, (earned / PRESTIGE.threshold) * 100)}%`;
+    $('rb-req-label').textContent = eligible ? 'Requirement met' : 'Required to Rebirth';
+    $('rb-first-preview').textContent = m.prestiges === 0
+      ? `Your first Rebirth at ${formatMoney(PRESTIGE.threshold)} earns ${prestigeReward(s, PRESTIGE.threshold)} Cores. Earn more first and the reward grows with the square root of your run earnings.`
+      : `Reaching ${formatMoney(PRESTIGE.threshold)} earns ${prestigeReward(s, PRESTIGE.threshold)} Cores; more earnings mean more Cores.`;
+    $('rb-ready-card').classList.toggle('hidden', !eligible);
+    $('rb-progress-card').classList.toggle('hidden', false);
+    const go = $<HTMLButtonElement>('rb-go');
+    go.disabled = !eligible;
+    const reward = prestigeReward(s);
+    go.textContent = eligible ? `Rebirth for ${formatNumber(reward)} Core${reward === 1 ? '' : 's'}` : 'Rebirth (not yet eligible)';
+    $('rb-tree').classList.toggle('hidden', !treeUnlocked(m));
+    if (eligible) {
+      const cur = coreIncomeMultiplier(m);
+      const after = coreIncomeMultiplier({ lifetimeCoresEarned: m.lifetimeCoresEarned + reward });
+      $('rb-reward').textContent = `${formatNumber(reward)} Core${reward === 1 ? '' : 's'}`;
+      $('rb-kv').innerHTML = [
+        ['Unspent Cores', formatNumber(m.cores)], ['Lifetime Cores earned', formatNumber(m.lifetimeCoresEarned)],
+        ['Permanent income bonus', pct(cur)], ['After this Rebirth', pct(after)],
+        ['Current run duration', formatDuration(s.run.playSeconds)], ['Rebirths so far', String(m.prestiges)],
+      ].map(([k, v]) => `<span>${k}</span><span>${v}</span>`).join('');
+      const p = nextCoreProgress(s);
+      ($('rb-next-bar') as HTMLElement).style.width = `${(p.fraction * 100).toFixed(1)}%`;
+      $('rb-next-txt').textContent = `${formatMoney(p.remaining)} more run earnings for Core #${formatNumber(p.next)}`;
+    }
+    $('rb-loadout').innerHTML = this.loadoutHtml();
+    $('rb-footnote').textContent = m.prestiges > 0
+      ? `Rebirths: ${m.prestiges} · Lifetime Cores: ${formatNumber(m.lifetimeCoresEarned)} · Passive bonus ${pct(coreIncomeMultiplier(m))}`
+      : 'The skill tree unlocks after your first Rebirth.';
+  }
+
+  private loadoutHtml(): string {
+    const lo = startingLoadout(this.game.state);
+    const parts: string[] = [];
+    parts.push(`${lo.ballCount} × ${tierDef(lo.ballTier).name} ball${lo.ballCount === 1 ? '' : 's'}`);
+    parts.push(`${lo.padCount} pad${lo.padCount === 1 ? '' : 's'} at level ${lo.padLevel}`);
+    if (lo.cash > 0) parts.push(`${formatMoney(lo.cash)} starting cash`);
+    if (lo.freeUpgradeLevel > 0) parts.push(`+${lo.freeUpgradeLevel} free level${lo.freeUpgradeLevel === 1 ? '' : 's'} in every cash upgrade`);
+    return parts.join(' · ') + (this.game.state.meta.prestiges === 0 ? '<br><span style="color:var(--dim)">Head Start nodes in the skill tree make this stronger.</span>' : '');
+  }
+
+  private askConfirm() {
+    const s = this.game.state;
+    if (!prestigeEligible(s)) return;
+    const reward = prestigeReward(s);
+    const expected = s.meta.prestiges;
+    this.confirm(`
+      <h3>Rebirth?</h3>
+      <p>You will receive <b style="color:var(--good)">${formatNumber(reward)} Core${reward === 1 ? '' : 's'}</b>.</p>
+      <p><b>Resets:</b> your cash, balls, pads, pad levels and regular cash upgrades.<br><b>Stays:</b> all Cores, skill-tree upgrades, lifetime statistics and settings.</p>
+      <p style="color:var(--dim);font-size:13px">Next run: ${this.loadoutHtml().replace(/<br>.*$/, '')}</p>
+      <div class="btns"><button class="btn" id="rb-cancel" style="flex:1">Not yet</button><button class="btn primary" id="rb-confirm" style="flex:1">Rebirth now</button></div>`,
+    (root) => {
+      root.querySelector('#rb-cancel')!.addEventListener('click', () => this.closeModal());
+      const btn = root.querySelector('#rb-confirm') as HTMLButtonElement;
+      btn.addEventListener('click', () => {
+        btn.disabled = true; // rapid taps can't submit twice; the game also binds to the prestige count
+        this.closeModal();
+        this.game.rebirth(expected);
+      });
+    });
+  }
+
+  /** brief celebration + reward summary after a successful Rebirth */
+  summaryHtml(r: PrestigeResult): string {
+    const lo = r.loadout;
+    return `
+      <div class="rebirth-burst" aria-hidden="true"><i></i><i></i><i></i></div>
+      <h3 style="text-align:center">Reborn!</h3>
+      <div class="big rebirth-reward" style="text-align:center">+${formatNumber(r.cores)} Core${r.cores === 1 ? '' : 's'}</div>
+      <div class="kv">
+        <span>Run earnings</span><span>${formatMoney(r.runEarnings)}</span>
+        <span>Run time</span><span>${formatDuration(r.durationSeconds)}</span>
+        <span>Permanent income bonus</span><span>${pct(r.incomeBonusBefore)} → ${pct(r.incomeBonusAfter)}</span>
+        <span>Rebirth #</span><span>${r.prestigeNumber}</span>
+        <span>New run</span><span>${lo.ballCount} × ${tierDef(lo.ballTier).name}, ${lo.padCount} pad${lo.padCount === 1 ? '' : 's'}${lo.cash ? ', ' + formatMoney(lo.cash) : ''}</span>
+      </div>
+      ${r.prestigeNumber === 1 ? '<p class="note" style="padding:0 0 8px">The Skill Tree is now unlocked — spend your Cores on permanent upgrades.</p>' : ''}
+      <div class="btns"><button class="btn primary" id="rb-sum-tree" style="flex:1">Open Skill Tree</button><button class="btn" id="rb-sum-ok" style="flex:1">Play</button></div>`;
+  }
+
+}

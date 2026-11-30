@@ -1,0 +1,130 @@
+/**
+ * Permanent skill tree: pure data. Every number here is a balance knob.
+ * Logic (costs, prerequisites, aggregated effects) lives in skills.ts.
+ */
+
+export type Branch = 'root' | 'income' | 'headstart' | 'engineering' | 'idle';
+export type Timing = 'immediate' | 'nextRun';
+
+export type EffectKey =
+  | 'ballValue' | 'padIncome' | 'critChance' | 'critPower' | 'globalIncome' | 'coreRewards'
+  | 'startCash' | 'startBalls' | 'startPads' | 'startTier' | 'startPadLevel' | 'freeUpgrades'
+  | 'ballCapacity' | 'ballDiscount' | 'padDiscount' | 'bouncePower' | 'mergeDiscount' | 'upgradeDiscount'
+  | 'offlineEfficiency' | 'offlineDuration' | 'idleMastery'
+  | 'none';
+
+export interface SkillNodeDef {
+  id: string;
+  name: string;
+  desc: string;
+  branch: Branch;
+  /** position in tree space (root at 0,0); y grows downward */
+  x: number; y: number;
+  /** prerequisite node ids; each needs at least `prereqRanks` purchased ranks (default 1) */
+  prereqs: string[];
+  prereqRanks: number;
+  maxRank: number;
+  baseCost: number;
+  costGrowth: number;
+  /** effect per rank, in the unit given by `unit` */
+  effectPerRank: number;
+  effect: EffectKey;
+  /** how the effect is shown: 'pct' (0.2 → +20%), 'pp' (percentage points), 'mult' (+0.25x), 'flat', 'cash', 'hours' */
+  unit: 'pct' | 'pp' | 'mult' | 'flat' | 'cash' | 'hours' | 'tier' | 'level';
+  timing: Timing;
+  icon: string;
+  /** future content: shown in the tree but never purchasable */
+  reserved?: boolean;
+}
+
+const G = 1.5;
+const SP = 96; // spacing along a branch
+
+type Dir = { dx: number; dy: number; px: number; py: number };
+const DIRS: Record<'income' | 'headstart' | 'engineering' | 'idle', Dir> = {
+  income: { dx: 0, dy: -1, px: 1, py: 0 },
+  headstart: { dx: 1, dy: 0, px: 0, py: 1 },
+  engineering: { dx: 0, dy: 1, px: -1, py: 0 },
+  idle: { dx: -1, dy: 0, px: 0, py: -1 },
+};
+/** place the i-th (1-based) node of a branch along its arm with a gentle zig-zag so the tree looks organic */
+function pos(b: keyof typeof DIRS, i: number): { x: number; y: number } {
+  const d = DIRS[b];
+  const side = i % 2 === 0 ? 1 : -1;
+  const lateral = i === 1 ? 0 : side * 34;
+  return { x: d.dx * SP * i + d.px * lateral, y: d.dy * SP * i + d.py * lateral };
+}
+
+function chain(
+  b: keyof typeof DIRS,
+  rows: Array<Omit<SkillNodeDef, 'branch' | 'x' | 'y' | 'prereqs' | 'prereqRanks' | 'costGrowth' | 'timing'> & { timing?: Timing; costGrowth?: number }>,
+): SkillNodeDef[] {
+  return rows.map((r, idx) => ({
+    ...r,
+    branch: b,
+    ...pos(b, idx + 1),
+    prereqs: [idx === 0 ? 'rebirth' : rows[idx - 1].id],
+    prereqRanks: 1,
+    costGrowth: r.costGrowth ?? G,
+    timing: r.timing ?? 'immediate',
+  }));
+}
+
+export const ROOT_ID = 'rebirth';
+
+export const SKILL_NODES: SkillNodeDef[] = [
+  {
+    id: ROOT_ID, name: 'Rebirth Core', desc: 'The heart of the machine. Always unlocked; every branch grows from here.',
+    branch: 'root', x: 0, y: 0, prereqs: [], prereqRanks: 0, maxRank: 1, baseCost: 0, costGrowth: G,
+    effectPerRank: 0, effect: 'none', unit: 'flat', timing: 'immediate', icon: '◈',
+  },
+
+  // ---------------- A: Income (green) ----------------
+  ...chain('income', [
+    { id: 'inc_ball', name: 'Ball Value', desc: 'Permanent bonus to all ball income.', maxRank: 10, baseCost: 1, effectPerRank: 0.2, effect: 'ballValue', unit: 'pct', icon: '●' },
+    { id: 'inc_pad', name: 'Pad Income', desc: 'Permanent bonus to income from pads.', maxRank: 10, baseCost: 3, effectPerRank: 0.15, effect: 'padIncome', unit: 'pct', icon: '▬' },
+    { id: 'inc_critc', name: 'Critical Chance', desc: 'Extra critical-hit chance (percentage points, total capped at 100%).', maxRank: 10, baseCost: 5, effectPerRank: 0.01, effect: 'critChance', unit: 'pp', icon: '✧' },
+    { id: 'inc_critp', name: 'Critical Power', desc: 'Bigger critical payouts.', maxRank: 10, baseCost: 8, effectPerRank: 0.25, effect: 'critPower', unit: 'mult', icon: '✸' },
+    { id: 'inc_global', name: 'Global Income', desc: 'Permanent bonus to all income.', maxRank: 10, baseCost: 15, effectPerRank: 0.25, effect: 'globalIncome', unit: 'pct', icon: 'Σ' },
+    { id: 'inc_core', name: 'Core Rewards', desc: 'Bonus Cores from every Rebirth.', maxRank: 10, baseCost: 25, effectPerRank: 0.1, effect: 'coreRewards', unit: 'pct', icon: '◆' },
+  ]),
+
+  // ---------------- B: Head Start (blue) ----------------
+  ...chain('headstart', [
+    { id: 'hs_cash', name: 'Starting Cash', desc: 'Begin each new run with extra cash.', maxRank: 10, baseCost: 1, effectPerRank: 100, effect: 'startCash', unit: 'cash', icon: '$', timing: 'nextRun' },
+    { id: 'hs_balls', name: 'Starting Balls', desc: 'Begin each new run with extra balls.', maxRank: 10, baseCost: 3, effectPerRank: 1, effect: 'startBalls', unit: 'flat', icon: '◉', timing: 'nextRun' },
+    { id: 'hs_pads', name: 'Starting Pads', desc: 'Begin each new run with extra active pads.', maxRank: 5, baseCost: 5, effectPerRank: 1, effect: 'startPads', unit: 'flat', icon: '▭', timing: 'nextRun' },
+    { id: 'hs_tier', name: 'Starting Tier', desc: 'Every starting ball begins at a higher tier.', maxRank: 3, baseCost: 10, effectPerRank: 1, effect: 'startTier', unit: 'tier', icon: '▲', timing: 'nextRun' },
+    { id: 'hs_padlvl', name: 'Starting Pad Level', desc: 'Every starting pad begins at a higher level.', maxRank: 3, baseCost: 15, effectPerRank: 1, effect: 'startPadLevel', unit: 'level', icon: '⇧', timing: 'nextRun' },
+    { id: 'hs_free', name: 'Free Upgrades', desc: 'Begin each run with free levels in every regular cash upgrade.', maxRank: 5, baseCost: 25, effectPerRank: 1, effect: 'freeUpgrades', unit: 'level', icon: '✚', timing: 'nextRun' },
+  ]),
+
+  // ---------------- C: Engineering (gold) ----------------
+  ...chain('engineering', [
+    { id: 'eng_cap', name: 'Ball Capacity', desc: 'More simultaneous balls in the chamber.', maxRank: 5, baseCost: 1, effectPerRank: 10, effect: 'ballCapacity', unit: 'flat', icon: '▦' },
+    { id: 'eng_ball', name: 'Ball Discount', desc: 'Cheaper ball purchases.', maxRank: 10, baseCost: 3, effectPerRank: 0.03, effect: 'ballDiscount', unit: 'pct', icon: '%' },
+    { id: 'eng_pad', name: 'Pad Discount', desc: 'Cheaper new pads.', maxRank: 10, baseCost: 5, effectPerRank: 0.03, effect: 'padDiscount', unit: 'pct', icon: '≡' },
+    { id: 'eng_bounce', name: 'Bounce Power', desc: 'Stronger energized pad bounces (safe limits apply).', maxRank: 5, baseCost: 8, effectPerRank: 0.05, effect: 'bouncePower', unit: 'pct', icon: '≋' },
+    { id: 'eng_merge', name: 'Merge Discount', desc: 'Cheaper merges.', maxRank: 10, baseCost: 15, effectPerRank: 0.05, effect: 'mergeDiscount', unit: 'pct', icon: '⊕' },
+    { id: 'eng_upg', name: 'Upgrade Discount', desc: 'Cheaper regular and pad upgrades.', maxRank: 10, baseCost: 25, effectPerRank: 0.03, effect: 'upgradeDiscount', unit: 'pct', icon: '⚙' },
+  ]),
+
+  // ---------------- D: Idle (purple) ----------------
+  ...chain('idle', [
+    { id: 'idle_eff', name: 'Offline Efficiency', desc: 'Earn more while away (percentage points).', maxRank: 10, baseCost: 1, effectPerRank: 0.05, effect: 'offlineEfficiency', unit: 'pp', icon: '☾' },
+    { id: 'idle_dur', name: 'Offline Duration', desc: 'Earn for longer while away.', maxRank: 10, baseCost: 3, effectPerRank: 2, effect: 'offlineDuration', unit: 'hours', icon: '◔' },
+    { id: 'idle_mastery', name: 'Idle Mastery', desc: 'Offline-only reward multiplier.', maxRank: 5, baseCost: 10, effectPerRank: 0.1, effect: 'idleMastery', unit: 'pct', icon: '★' },
+    // reserved future automation — visible, never purchasable
+    { id: 'idle_automerge', name: 'Automatic Merging', desc: 'Coming in a future update.', maxRank: 1, baseCost: 0, effectPerRank: 0, effect: 'none', unit: 'flat', icon: '⌁', reserved: true },
+    { id: 'idle_autobuy', name: 'Automatic Purchasing', desc: 'Coming in a future update.', maxRank: 1, baseCost: 0, effectPerRank: 0, effect: 'none', unit: 'flat', icon: '⌁', reserved: true },
+    { id: 'idle_smart', name: 'Smart Machine', desc: 'Coming in a future update.', maxRank: 1, baseCost: 0, effectPerRank: 0, effect: 'none', unit: 'flat', icon: '⌁', reserved: true },
+  ]),
+];
+
+export const BRANCH_INFO: Record<Branch, { name: string; color: string; blurb: string }> = {
+  root: { name: 'Rebirth', color: '#e8eef6', blurb: '' },
+  income: { name: 'Income', color: '#3dff9b', blurb: 'Earn more, and earn more Cores.' },
+  headstart: { name: 'Head Start', color: '#4aa8ff', blurb: 'Begin every run with a stronger machine.' },
+  engineering: { name: 'Engineering', color: '#ffb300', blurb: 'More balls, cheaper purchases.' },
+  idle: { name: 'Idle', color: '#c277ff', blurb: 'Earn more while you are away.' },
+};

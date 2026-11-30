@@ -31,6 +31,10 @@ Dev/analysis tools:
 | `npm run build && npx tsx scripts/layout-check.ts [--shots]` | Header-visibility / layout checks in headless Chrome across 7 portrait viewports, with and without simulated notch safe areas. Exits non-zero on failure. |
 | `npx tsx scripts/browser-check.ts` | Puppeteer smoke test in headless Chrome against `npm run preview` (needs `puppeteer-core`, already a devDependency, and a Chrome at `$CHROME_PATH` or `/usr/bin/google-chrome`). |
 
+## v0.2 commands
+* `npm run prestige-sim [-- --hours 10] [--quick] [--full]` — multi-prestige campaign simulator (writes `docs/prestige-sim.md/.json`).
+* `npm run build && npm run check:v02` — browser flows for the Skill Tree, Rebirth and migration (headless Chrome).
+
 ## Deploying to Cloudflare Pages
 
 **Git integration (recommended)** — Workers & Pages → Create → Pages → Connect to Git → choose the repo:

@@ -119,19 +119,11 @@ Headless physics cost (this server's CPU, `npm run bench`): 50 balls ≈ 3.9 ms 
 
 ## 8. Roadmap (documented only — NOT implemented)
 
-### Prestige & Cores
-* Permanent currency **Cores**. Eligible after a total-run-earnings threshold (proposed $1,000,000 — **must be re-balanced**, see §7).
-* `Cores = floor(5 × sqrt(totalRunEarnings / 1,000,000))`, based on run earnings, not unspent cash.
-* Resets: cash, balls & tiers, extra pads, pad levels, regular upgrades, run stats.
-* Keeps: Cores, skill tree, lifetime stats, achievements, future equipment unlocks.
-* Hooks already present: separate `run`/`lifetime` stats, `getModifiers()`, versioned saves with a migration table.
+### Prestige & Cores, skill tree (implemented in v0.2.0)
+See CHANGELOG 0.2.0 and docs/REPORT.md for the full spec: threshold `PRESTIGE.threshold` ($50B), `cores = floor(5·sqrt(run/threshold)·(1+Core Rewards))`, +1 % income per lifetime Core, data-driven tree in `src/core/skillconfig.ts` (Income / Head Start / Engineering / Idle, reserved automation nodes). Resets: cash, balls, pads, levels, regular upgrades, run stats, rate history. Keeps: Cores, ranks, lifetime stats, history, settings. Known runaway: see REPORT §7.
 
-### Permanent skill tree
-Branching tree with prerequisites, permanent unlocks and multi-rank nodes.
-* **Income:** permanent income multiplier, crit chance, crit multiplier, extra prestige rewards.
-* **Head Start:** starting cash, balls, ball tiers, pads.
-* **Physics:** bounce power, pad income bonuses, ball capacity, special bounce effects.
-* **Automation:** offline efficiency, offline duration, auto-merge, auto-buy balls, auto pad upgrades — all optional/configurable (players who like many balls are never forced to auto-merge).
+### Permanent skill tree — remaining roadmap
+Automation nodes (auto-merge, auto-buy, smart machine) are reserved and visible but not purchasable; they remain future work.
 
 ### Active boosts (free, no ads)
 Overdrive (2× income), Hyper Bounce (more bounce energy), Jackpot (higher crit chance); cooldown-based.

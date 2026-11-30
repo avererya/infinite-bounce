@@ -1,0 +1,135 @@
+import { CONFIG, PRESTIGE, UPGRADE_IDS, type UpgradeId } from './config';
+import { ballCapacity } from './economy';
+import { coreIncomeMultiplier, skillEffects } from './skills';
+import { emptyStats, type GameState, type PrestigeRecord } from './state';
+import { PAD_SLOT_COUNT } from '../physics/geometry';
+
+/** Rebirth (prestige) rules. Pure functions over GameState; the UI/game layer only calls these. */
+
+export function prestigeEligible(s: GameState): boolean {
+  return s.run.cashEarned >= PRESTIGE.threshold;
+}
+
+/** unrounded reward before the Core Rewards multiplier */
+export function baseCores(runEarnings: number): number {
+  if (!(runEarnings > 0)) return 0;
+  return PRESTIGE.rewardScale * Math.sqrt(runEarnings / PRESTIGE.threshold);
+}
+
+export function rewardMultiplier(s: GameState): number {
+  return skillEffects(s.meta).coreRewardMult;
+}
+
+/** Cores the player would receive for Rebirthing with `runEarnings` (0 when below the threshold) */
+export function prestigeReward(s: GameState, runEarnings = s.run.cashEarned): number {
+  if (runEarnings < PRESTIGE.threshold) return 0;
+  return Math.floor(baseCores(runEarnings) * rewardMultiplier(s));
+}
+
+/** run earnings needed for the reward to reach `cores` */
+export function earningsForCores(s: GameState, cores: number): number {
+  const mult = rewardMultiplier(s);
+  return PRESTIGE.threshold * Math.pow(cores / (PRESTIGE.rewardScale * mult), 2);
+}
+
+/** progress toward the next additional Core */
+export function nextCoreProgress(s: GameState): { current: number; next: number; fraction: number; remaining: number } {
+  const current = prestigeReward(s);
+  const next = current + 1;
+  const lo = current === 0 ? 0 : earningsForCores(s, current);
+  const hi = earningsForCores(s, next);
+  const e = s.run.cashEarned;
+  const fraction = hi > lo ? Math.min(1, Math.max(0, (e - lo) / (hi - lo))) : 0;
+  return { current, next, fraction, remaining: Math.max(0, hi - e) };
+}
+
+export interface Loadout {
+  cash: number;
+  ballCount: number;
+  ballTier: number;
+  padCount: number;
+  padLevel: number;
+  freeUpgradeLevel: number;
+}
+
+/** What a NEW run starts with, given permanent progression (clamped to capacity / slots / max tier / max levels). */
+export function startingLoadout(s: Pick<GameState, 'meta'>): Loadout {
+  const fx = skillEffects(s.meta);
+  const capacity = CONFIG.balls.capacity + fx.ballCapacityBonus;
+  return {
+    cash: fx.startCash,
+    ballCount: Math.min(capacity, CONFIG.balls.startingBalls + fx.startBalls),
+    ballTier: Math.min(CONFIG.tiers.maxTier, 1 + fx.startTier),
+    padCount: Math.min(PAD_SLOT_COUNT, CONFIG.pads.startingPads + fx.startPads),
+    padLevel: 1 + fx.startPadLevel,
+    freeUpgradeLevel: fx.freeUpgrades,
+  };
+}
+
+export interface PrestigeResult {
+  prestigeNumber: number;
+  cores: number;
+  runEarnings: number;
+  durationSeconds: number;
+  incomeBonusBefore: number;
+  incomeBonusAfter: number;
+  loadout: Loadout;
+  record: PrestigeRecord;
+}
+
+/**
+ * Perform a Rebirth. Atomic (single synchronous mutation); safe against repeated calls because the
+ * run resets in the same call (a second call finds run earnings = 0 → ineligible → null).
+ * `expectedPrestiges` lets the UI bind a confirmation to the exact prestige count it displayed.
+ */
+export function performPrestige(s: GameState, now: number, expectedPrestiges?: number): PrestigeResult | null {
+  if (expectedPrestiges !== undefined && expectedPrestiges !== s.meta.prestiges) return null;
+  if (!prestigeEligible(s)) return null;
+  const m = s.meta;
+  const runEarnings = s.run.cashEarned;
+  const cores = prestigeReward(s, runEarnings);
+  if (!(cores > 0)) return null;
+  const durationSeconds = s.run.playSeconds;
+  const before = coreIncomeMultiplier(m);
+
+  // 1-4: award
+  m.cores += cores;
+  m.lifetimeCoresEarned += cores;
+  m.prestiges += 1;
+  m.highestCoreReward = Math.max(m.highestCoreReward, cores);
+  m.bestRunEarnings = Math.max(m.bestRunEarnings, runEarnings);
+  if (durationSeconds >= PRESTIGE.minDurationRecord && (m.fastestPrestigeSeconds === 0 || durationSeconds < m.fastestPrestigeSeconds)) {
+    m.fastestPrestigeSeconds = durationSeconds;
+  }
+  // 5: history (bounded)
+  const record: PrestigeRecord = {
+    n: m.prestiges, at: now, durationSeconds, runEarnings, cores,
+    highestTier: s.run.highestTier, peakBalls: s.run.peakBalls, peakRate: s.run.peakRate,
+  };
+  m.history.push(record);
+  if (m.history.length > PRESTIGE.historyMax) m.history.splice(0, m.history.length - PRESTIGE.historyMax);
+
+  // 6-7: reset temporary progression and build the new run from permanent bonuses
+  const lo = startingLoadout(s);
+  s.cash = lo.cash; // starting cash is NOT counted as earned
+  s.balls = [];
+  s.nextBallId = 1;
+  for (let i = 0; i < lo.ballCount; i++) s.balls.push({ id: s.nextBallId++, tier: lo.ballTier });
+  s.ballsPurchased = 0;
+  s.padLevels = new Array(lo.padCount).fill(lo.padLevel);
+  for (const id of UPGRADE_IDS as UpgradeId[]) s.upgrades[id] = Math.min(CONFIG.upgrades[id].maxLevel, lo.freeUpgradeLevel);
+  s.run = emptyStats();
+  s.run.highestTier = lo.ballTier;
+  s.run.peakBalls = s.balls.length;
+  s.lifetime.highestTier = Math.max(s.lifetime.highestTier, lo.ballTier);
+  s.rate = { ema: 0, seconds: 0 }; // no stale income history across runs
+  s.lastActive = now;
+
+  return {
+    prestigeNumber: m.prestiges, cores, runEarnings, durationSeconds,
+    incomeBonusBefore: before, incomeBonusAfter: coreIncomeMultiplier(m), loadout: lo, record,
+  };
+}
+
+/** capacity helper re-exported for callers that only import prestige rules */
+export { ballCapacity };

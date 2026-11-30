@@ -14,6 +14,10 @@ export interface Stats {
   playSeconds: number;
   highestTier: number;
   biggestHit: number;
+  /** most balls in the chamber at once */
+  peakBalls: number;
+  /** highest rolling (10 s average) income rate observed, $/s */
+  peakRate: number;
 }
 
 export interface Settings {
@@ -29,6 +33,40 @@ export interface RateState {
   ema: number;
   /** seconds of income sampled (capped) */
   seconds: number;
+}
+
+export interface PrestigeRecord {
+  /** 1-based prestige number */
+  n: number;
+  /** completion time, ms epoch */
+  at: number;
+  durationSeconds: number;
+  runEarnings: number;
+  cores: number;
+  highestTier: number;
+  peakBalls: number;
+  peakRate: number;
+}
+
+/** Permanent (cross-run) progression. Never reset by Rebirth. */
+export interface Meta {
+  /** unspent Cores */
+  cores: number;
+  lifetimeCoresEarned: number;
+  lifetimeCoresSpent: number;
+  prestiges: number;
+  highestCoreReward: number;
+  /** seconds; 0 = no prestige yet */
+  fastestPrestigeSeconds: number;
+  bestRunEarnings: number;
+  /** purchased ranks per skill-tree node id */
+  skillRanks: Record<string, number>;
+  /** most recent runs, newest last, bounded by PRESTIGE.historyMax */
+  history: PrestigeRecord[];
+}
+
+export function newMeta(): Meta {
+  return { cores: 0, lifetimeCoresEarned: 0, lifetimeCoresSpent: 0, prestiges: 0, highestCoreReward: 0, fastestPrestigeSeconds: 0, bestRunEarnings: 0, skillRanks: {}, history: [] };
 }
 
 export interface GameState {
@@ -48,12 +86,13 @@ export interface GameState {
   /** ms epoch of the last offline claim (informational / dedupe) */
   lastOfflineClaim: number;
   settings: Settings;
+  meta: Meta;
 }
 
 export function emptyStats(): Stats {
   return {
     cashEarned: 0, hits: 0, crits: 0, ballsBought: 0, padsBought: 0, padUpgrades: 0,
-    upgradesBought: 0, merges: 0, playSeconds: 0, highestTier: 1, biggestHit: 0,
+    upgradesBought: 0, merges: 0, playSeconds: 0, highestTier: 1, biggestHit: 0, peakBalls: 0, peakRate: 0,
   };
 }
 
@@ -80,6 +119,7 @@ export function newState(now = Date.now()): GameState {
     lastActive: now,
     lastOfflineClaim: 0,
     settings: defaultSettings(),
+    meta: newMeta(),
   };
 }
 

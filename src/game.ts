@@ -2,9 +2,11 @@ import {
   addCash, buyBall, buyPad, buyUpgrade, ballsFull, lowestPadSlot, mergeBest, recordHit, upgradeLowestPad, upgradePad,
 } from './core/actions';
 import { CONFIG, tierDef, type UpgradeId } from './core/config';
-import { bouncePowerMult, critChance, hitValue } from './core/economy';
+import { hitValue, stateBouncePower, stateCritChance } from './core/economy';
 import { formatMoney } from './core/format';
 import { claimOffline, type OfflineReport } from './core/offline';
+import { performPrestige, type PrestigeResult } from './core/prestige';
+import { buySkill, type BuyResult } from './core/skills';
 import { RateTracker } from './core/rate';
 import { cloneState, newState, type GameState } from './core/state';
 import { loadGame, saveGame, wipeSave, exportString, importString, type StorageLike } from './core/save';
@@ -16,6 +18,7 @@ export interface GameEvents {
   changed(): void;
   offline(report: OfflineReport): void;
   toast(msg: string): void;
+  rebirth(result: PrestigeResult): void;
 }
 
 /** Wires state + physics + renderer together and runs the frame loop. */
@@ -59,7 +62,7 @@ export class Game {
     const s = this.state;
     const level = s.padLevels[slot];
     if (level === undefined) return;
-    const crit = Math.random() < critChance(s.upgrades.critChance);
+    const crit = Math.random() < stateCritChance(s);
     const v = hitValue(s, tier, level, crit);
     recordHit(s, v, crit);
     this.earnedThisFrame += v;
@@ -70,7 +73,7 @@ export class Game {
   /** push authoritative state into physics (after load/purchase/merge) */
   applyState() {
     this.world.setPadCount(this.state.padLevels.length);
-    this.world.bouncePower = bouncePowerMult(this.state.upgrades.bouncePower);
+    this.world.bouncePower = stateBouncePower(this.state);
     this.world.syncBalls(this.state.balls);
     this.renderer.opts = { ...this.state.settings };
   }
@@ -104,11 +107,22 @@ export class Game {
       this.state.lifetime.playSeconds += whole;
       this.state.run.playSeconds += whole;
       this.state.lastActive = Date.now();
+      this.trackPeaks();
     }
     this.saveAcc += dt;
     if (this.saveAcc >= CONFIG.save.autosaveSeconds) { this.saveAcc = 0; this.persist(); }
     this.fpsAcc += dt; this.fpsFrames++;
     if (this.fpsAcc >= 0.5) { this.fps = this.fpsFrames / this.fpsAcc; this.fpsAcc = 0; this.fpsFrames = 0; }
+  }
+
+  private trackPeaks() {
+    const st = this.state;
+    const n = st.balls.length;
+    for (const stats of [st.run, st.lifetime]) {
+      stats.peakBalls = Math.max(stats.peakBalls, n);
+      // only trust the rolling rate once it has a full window of samples
+      if (this.rate.windowFull) stats.peakRate = Math.max(stats.peakRate, this.rate.perSecond);
+    }
   }
 
   persist(): boolean {
@@ -174,6 +188,29 @@ export class Game {
     this.renderer.addFloat(ball.body.position.x, ball.body.position.y - 14, `${tierDef(r.tier).name}!`, tierDef(r.tier).color, true);
     this.done();
     return true;
+  }
+
+  buySkill(id: string): BuyResult {
+    const r = buySkill(this.state, id);
+    if (r.ok) this.done();
+    return r;
+  }
+
+  /**
+   * Rebirth. `expectedPrestiges` binds the confirmation to the screen the player saw, so a stale or
+   * double tap cannot award twice. The save is written immediately.
+   */
+  rebirth(expectedPrestiges: number): PrestigeResult | null {
+    const r = performPrestige(this.state, Date.now(), expectedPrestiges);
+    if (!r) return null;
+    this.rate = new RateTracker(this.state.rate);
+    this.earnedThisFrame = 0;
+    this.world = this.makeWorld(); // rebuild the chamber from the new starting inventory
+    this.applyState();
+    this.persist();
+    this.ev.rebirth(r);
+    this.ev.changed();
+    return r;
   }
 
   setSetting<K extends keyof GameState['settings']>(k: K, v: GameState['settings'][K]) {

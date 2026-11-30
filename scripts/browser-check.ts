@@ -46,8 +46,9 @@ for (const target of [20, 35, 50]) {
 console.log('fps results (headless software-rendered Chrome, NOT a phone):');
 console.table(results);
 
-for (const s of ['upgrades', 'stats', 'settings']) {
-  await page.click(`#nav button[data-screen="${s}"]`);
+for (const s of ['upgrades', 'tree', 'rebirth', 'stats', 'settings']) {
+  if (s === 'stats' || s === 'settings') { await page.click('#nav-more'); await new Promise((r) => setTimeout(r, 200)); await page.click(`[data-go="${s}"]`); }
+  else await page.click(`#nav button[data-screen="${s}"]`);
   await new Promise((r) => setTimeout(r, 400));
   await page.screenshot({ path: `docs/screenshots/${s}.png` });
 }
