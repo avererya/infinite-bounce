@@ -8,17 +8,17 @@ import { newState } from '../src/core/state';
 
 describe('tiers', () => {
   it('matches the specified table', () => {
-    const expected = [1, 3, 9, 27, 81, 243, 729, 2187];
-    expected.forEach((v, i) => expect(tierDef(i + 1).value).toBe(v));
+    const expected = [1, 4.25, 18.0625, 76.765625, 326.25390625, 1386.5791015625, 5893.4, 25045.1];
+    expected.forEach((v, i) => expect(tierDef(i + 1).value).toBeCloseTo(v, i < 5 ? 9 : 0));
     expect(['Standard', 'Copper', 'Gold', 'Emerald', 'Sapphire', 'Amethyst', 'Ruby', 'Plasma']).toEqual(
       [1, 2, 3, 4, 5, 6, 7, 8].map((t) => tierDef(t).name));
   });
   it('is extensible beyond the tier table', () => {
-    expect(tierValue(9)).toBe(6561);
+    expect(tierValue(9)).toBeCloseTo(4.25 ** 8, 6);
     expect(tierDef(12).name).toBe('Inferno');
-    expect(tierDef(12).value).toBe(3 ** 11);
+    expect(tierDef(12).value).toBeCloseTo(4.25 ** 11, 3);
     expect(tierDef(26).name).toBe('Tier 26'); // procedural fallback beyond the table
-    expect(tierDef(26).value).toBe(3 ** 25);
+    expect(tierDef(26).value).toBeCloseTo(4.25 ** 25, -3);
   });
 });
 
@@ -52,15 +52,15 @@ describe('income formula', () => {
   it('base hit = ball × pad × regular × permanent × boost × crit', () => {
     const s = newState();
     expect(hitValue(s, 1, 1, false)).toBe(1);
-    expect(hitValue(s, 3, 1, false)).toBe(9);
+    expect(hitValue(s, 3, 1, false)).toBeCloseTo(18.0625, 9);
     expect(hitValue(s, 1, 4, false)).toBe(8);
-    expect(hitValue(s, 3, 4, false)).toBe(72);
+    expect(hitValue(s, 3, 4, false)).toBeCloseTo(144.5, 9);
   });
   it('regular upgrades multiply', () => {
     const s = newState();
     s.upgrades.ballValue = 4;
     s.upgrades.padEfficiency = 2;
-    const expected = 3 * 2 * ballValueMult(4) * padEfficiencyMult(2);
+    const expected = 4.25 * 2 * ballValueMult(4) * padEfficiencyMult(2);
     expect(hitValue(s, 2, 2, false)).toBeCloseTo(expected);
   });
   it('crits multiply income only', () => {

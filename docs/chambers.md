@@ -32,57 +32,57 @@ Pad purchase order (bottom-up; the left half mirrors the right):
 
 | chamber | 1 ball / 1 pad | 5 balls / 1 pad | 10 balls / 3 pads | 20 balls / 5 pads | 35 balls / half pads | 50 balls / all pads | 100 balls / all pads |
 |---|---|---|---|---|---|---|---|
-| The Box | 0.1 | 0.9 | 3.5 | 11.2 | 29.7 | 61.9 | 105.4 |
-| The Funnel | 0.4 | 1.7 | 6.6 | 18.9 | 36.8 | 63.4 | 103.2 |
-| The Bowl | 0.2 | 1.2 | 4.0 | 11.5 | 28.8 | 61.8 | 97.2 |
-| The Hexagon | 0.2 | 1.2 | 4.4 | 14.3 | 26.8 | 57.3 | 99.1 |
-| The Diamond | 0.3 | 1.5 | 5.8 | 17.1 | 29.5 | 59.6 | 104.2 |
-| The Hourglass | 0.1 | 1.1 | 5.6 | 19.3 | 33.5 | 54.1 | 89.3 |
-| The Tower | 0.1 | 1.5 | 5.3 | 22.1 | 52.2 | 100.9 | 124.5 |
-| The Trapezoid | 0.2 | 1.0 | 4.5 | 12.7 | 23.7 | 58.6 | 105.4 |
-| The Octagon | 0.2 | 0.9 | 3.6 | 11.2 | 25.7 | 58.2 | 97.1 |
+| The Box | 0.1 | 1.0 | 3.6 | 11.4 | 30.3 | 62.3 | 105.3 |
+| The Funnel | 0.4 | 1.6 | 6.9 | 19.3 | 36.5 | 64.3 | 104.2 |
+| The Bowl | 0.2 | 1.0 | 4.0 | 11.3 | 28.4 | 60.3 | 98.2 |
+| The Hexagon | 0.3 | 1.0 | 4.3 | 14.4 | 26.1 | 57.1 | 100.2 |
+| The Diamond | 0.2 | 1.3 | 5.9 | 17.0 | 29.8 | 59.8 | 104.7 |
+| The Hourglass | 0.2 | 1.1 | 5.5 | 17.3 | 33.9 | 52.4 | 88.2 |
+| The Tower | 0.2 | 1.2 | 5.6 | 21.8 | 53.6 | 100.7 | 138.8 |
+| The Trapezoid | 0.3 | 0.9 | 4.3 | 12.8 | 23.8 | 59.9 | 104.9 |
+| The Octagon | 0.2 | 0.9 | 3.7 | 11.2 | 25.4 | 58.8 | 98.3 |
 
 Relative to The Box (same ball count; pads = the same fraction of the chamber capacity):
 
 | chamber | 1 ball / 1 pad | 5 balls / 1 pad | 10 balls / 3 pads | 20 balls / 5 pads | 35 balls / half pads | 50 balls / all pads | 100 balls / all pads |
 |---|---|---|---|---|---|---|---|
 | The Box | 1.00× | 1.00× | 1.00× | 1.00× | 1.00× | 1.00× | 1.00× |
-| The Funnel | 4.42× | 1.91× | 1.87× | 1.69× | 1.24× | 1.02× | 0.98× |
-| The Bowl | 2.41× | 1.32× | 1.13× | 1.02× | 0.97× | 1.00× | 0.92× |
-| The Hexagon | 2.61× | 1.34× | 1.25× | 1.28× | 0.90× | 0.93× | 0.94× |
-| The Diamond | 3.41× | 1.66× | 1.65× | 1.53× | 1.00× | 0.96× | 0.99× |
-| The Hourglass | 1.41× | 1.19× | 1.58× | 1.72× | 1.13× | 0.88× | 0.85× |
-| The Tower | 1.81× | 1.68× | 1.51× | 1.97× | 1.76× | 1.63× | 1.18× |
-| The Trapezoid | 2.81× | 1.13× | 1.26× | 1.13× | 0.80× | 0.95× | 1.00× |
-| The Octagon | 2.01× | 1.08× | 1.03× | 1.00× | 0.87× | 0.94× | 0.92× |
+| The Funnel | 2.76× | 1.64× | 1.89× | 1.69× | 1.21× | 1.03× | 0.99× |
+| The Bowl | 1.26× | 1.03× | 1.10× | 0.99× | 0.94× | 0.97× | 0.93× |
+| The Hexagon | 1.88× | 1.00× | 1.18× | 1.26× | 0.86× | 0.92× | 0.95× |
+| The Diamond | 1.50× | 1.36× | 1.62× | 1.48× | 0.98× | 0.96× | 0.99× |
+| The Hourglass | 1.26× | 1.14× | 1.52× | 1.51× | 1.12× | 0.84× | 0.84× |
+| The Tower | 1.38× | 1.28× | 1.54× | 1.91× | 1.77× | 1.62× | 1.32× |
+| The Trapezoid | 1.88× | 0.93× | 1.16× | 1.12× | 0.79× | 0.96× | 1.00× |
+| The Octagon | 1.38× | 0.98× | 1.00× | 0.98× | 0.84× | 0.94× | 0.93× |
 
 ## Measured physics at 20 balls, 5 pads
 
 | chamber | hits/ball/s | mean speed px/s | mean bounce height px | ceiling hits/ball/min | near-stationary % | recycles/ball/min | escaped | mean height (0 top – 1 bottom) | physics ms per simulated s |
 |---|---|---|---|---|---|---|---|---|---|
-| The Box | 0.561 | 424 | 159 | 0.70 | 0.8 | 0.00 | 0 | 0.57 | 1.2 |
-| The Funnel | 0.948 | 462 | 129 | 3.30 | 0.5 | 0.00 | 0 | 0.52 | 1.7 |
-| The Bowl | 0.573 | 392 | 115 | 1.30 | 0.7 | 0.00 | 0 | 0.57 | 1.7 |
-| The Hexagon | 0.717 | 401 | 107 | 0.35 | 0.7 | 0.00 | 0 | 0.60 | 1.8 |
-| The Diamond | 0.856 | 397 | 88 | 0.25 | 0.8 | 0.00 | 0 | 0.58 | 1.8 |
-| The Hourglass | 0.964 | 433 | 76 | 0.00 | 1.1 | 0.25 | 0 | 0.72 | 1.8 |
-| The Tower | 1.104 | 391 | 83 | 0.55 | 1.1 | 0.00 | 0 | 0.63 | 1.6 |
-| The Trapezoid | 0.636 | 426 | 128 | 0.25 | 0.5 | 0.00 | 0 | 0.61 | 1.4 |
-| The Octagon | 0.562 | 395 | 112 | 0.40 | 0.9 | 0.00 | 0 | 0.61 | 1.1 |
+| The Box | 0.573 | 424 | 153 | 0.85 | 0.7 | 0.00 | 0 | 0.57 | 2.1 |
+| The Funnel | 0.965 | 471 | 129 | 3.00 | 0.4 | 0.00 | 0 | 0.52 | 1.8 |
+| The Bowl | 0.565 | 396 | 112 | 0.90 | 0.8 | 0.00 | 0 | 0.57 | 2.2 |
+| The Hexagon | 0.722 | 393 | 101 | 0.45 | 0.8 | 0.00 | 0 | 0.60 | 3.2 |
+| The Diamond | 0.850 | 409 | 95 | 0.35 | 0.6 | 0.00 | 0 | 0.56 | 2.7 |
+| The Hourglass | 0.863 | 417 | 74 | 0.00 | 1.1 | 0.00 | 0 | 0.69 | 3.0 |
+| The Tower | 1.092 | 394 | 86 | 0.70 | 1.1 | 0.00 | 0 | 0.63 | 1.5 |
+| The Trapezoid | 0.642 | 424 | 126 | 0.35 | 0.5 | 0.00 | 0 | 0.61 | 2.9 |
+| The Octagon | 0.562 | 403 | 114 | 0.30 | 0.8 | 0.00 | 0 | 0.61 | 2.0 |
 
 ## Measured physics at 50 balls, all pads
 
 | chamber | hits/ball/s | mean speed px/s | mean bounce height px | ceiling hits/ball/min | near-stationary % | recycles/ball/min | escaped | mean height (0 top – 1 bottom) | physics ms per simulated s |
 |---|---|---|---|---|---|---|---|---|---|
-| The Box | 1.237 | 431 | 73 | 1.86 | 0.7 | 0.00 | 0 | 0.62 | 4.1 |
-| The Funnel | 1.267 | 415 | 62 | 2.80 | 0.7 | 0.00 | 0 | 0.57 | 6.0 |
-| The Bowl | 1.236 | 427 | 65 | 3.22 | 0.7 | 0.00 | 0 | 0.56 | 5.3 |
-| The Hexagon | 1.145 | 385 | 57 | 0.78 | 0.8 | 0.00 | 0 | 0.61 | 4.7 |
-| The Diamond | 1.193 | 368 | 48 | 0.26 | 1.0 | 0.00 | 0 | 0.57 | 6.3 |
-| The Hourglass | 1.083 | 375 | 49 | 4.84 | 1.1 | 0.00 | 0 | 0.66 | 5.2 |
-| The Tower | 2.018 | 404 | 40 | 3.02 | 0.9 | 0.00 | 0 | 0.64 | 5.2 |
-| The Trapezoid | 1.172 | 383 | 57 | 0.52 | 0.8 | 0.00 | 0 | 0.66 | 4.5 |
-| The Octagon | 1.165 | 414 | 65 | 1.04 | 0.8 | 0.00 | 0 | 0.61 | 4.4 |
+| The Box | 1.246 | 427 | 72 | 1.96 | 0.7 | 0.00 | 0 | 0.63 | 5.7 |
+| The Funnel | 1.287 | 425 | 63 | 3.18 | 0.7 | 0.00 | 0 | 0.57 | 9.6 |
+| The Bowl | 1.206 | 419 | 62 | 3.20 | 0.7 | 0.00 | 0 | 0.56 | 6.6 |
+| The Hexagon | 1.143 | 375 | 53 | 0.64 | 0.9 | 0.00 | 0 | 0.61 | 7.5 |
+| The Diamond | 1.196 | 369 | 48 | 0.46 | 0.9 | 0.00 | 0 | 0.57 | 12.6 |
+| The Hourglass | 1.047 | 375 | 50 | 5.18 | 1.3 | 0.00 | 0 | 0.63 | 9.0 |
+| The Tower | 2.015 | 401 | 39 | 2.70 | 1.0 | 0.00 | 0 | 0.64 | 5.9 |
+| The Trapezoid | 1.197 | 379 | 54 | 0.30 | 0.9 | 0.00 | 0 | 0.67 | 8.2 |
+| The Octagon | 1.175 | 415 | 64 | 0.86 | 0.7 | 0.00 | 0 | 0.61 | 3.8 |
 
 ## Simulated fresh-save economy per chamber (balanced buyer, $10 new-game grant, no permanent bonuses)
 
@@ -90,13 +90,13 @@ For comparison only: chambers other than The Box are not available to a fresh sa
 
 | chamber | first merge | first extra pad | 10 balls | 20 balls | earned @60 min | income @60 min | earned @120 min | time to the first-Rebirth threshold ($5M) |
 |---|---|---|---|---|---|---|---|---|
-| The Box | 6m 2s | 5m 7s | 8m 4s | 49m 6s | $760.95K | $893/s | $7.31M | 1h 44m |
-| The Funnel | 2m 47s | 1m 42s | 3m 53s | 27m 29s | $4.93M | $3.49K/s | $26.23M | 1h 1m |
-| The Bowl | 3m 27s | 2m 39s | 5m 16s | 43m 19s | $1.15M | $1.14K/s | $7.91M | 1h 39m |
-| The Hexagon | 3m 44s | 2m 28s | 5m 13s | 38m 41s | $1.94M | $2.12K/s | $12.02M | 1h 22m |
-| The Diamond | 2m 57s | 2m 6s | 4m 23s | 31m 15s | $3.55M | $2.59K/s | $17.32M | 1h 9m |
-| The Hourglass | 4m 17s | 3m 10s | 5m 55s | 34m 23s | $3.56M | $2.9K/s | $20.98M | 1h 8m |
-| The Tower | 3m 8s | 2m 17s | 4m 35s | 29m 9s | $5.77M | $4.29K/s | $41.16M | 57m 0s |
-| The Trapezoid | 4m 28s | 3m 23s | 6m 1s | 42m 0s | $1.37M | $1.29K/s | $9.87M | 1h 30m |
-| The Octagon | 4m 26s | 3m 16s | 6m 5s | 46m 16s | $925.89K | $1.06K/s | $7.21M | 1h 43m |
+| The Box | 4m 37s | 3m 15s | 6m 20s | 26m 32s | $14.85M | $14.02K/s | $302.55M | 44m 0s |
+| The Funnel | 2m 51s | 1m 46s | 3m 48s | 18m 59s | $110.57M | $135.13K/s | $1.15B | 26m 0s |
+| The Bowl | 3m 51s | 3m 2s | 5m 25s | 23m 31s | $14.93M | $12.13K/s | $240.99M | 41m 0s |
+| The Hexagon | 3m 53s | 2m 54s | 5m 8s | 21m 2s | $31.76M | $29.04K/s | $590.29M | 35m 0s |
+| The Diamond | 3m 24s | 2m 19s | 4m 30s | 17m 29s | $60.9M | $111.65K/s | $891.64M | 30m 0s |
+| The Hourglass | 4m 6s | 3m 10s | 5m 15s | 18m 58s | $65.36M | $110.61K/s | $825.04M | 31m 0s |
+| The Tower | 3m 37s | 2m 32s | 4m 40s | 19m 51s | $214.15M | $218.55K/s | $2.04B | 26m 0s |
+| The Trapezoid | 4m 4s | 3m 11s | 5m 45s | 22m 44s | $23.11M | $23.68K/s | $487.41M | 38m 0s |
+| The Octagon | 4m 29s | 3m 17s | 6m 1s | 25m 27s | $12.77M | $10.12K/s | $218.59M | 44m 0s |
 

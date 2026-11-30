@@ -17,7 +17,7 @@ const n = (v: number) => formatNumber(v);
 const out: string[] = [];
 const log = (l = '') => { out.push(l); console.log(l); };
 log(`## Scenario — ${cfg.label}\n`);
-log(`Real offline rules while away (cap, efficiency, Idle Mastery, saved rate ≈ income at the end of the session, no offline purchases or Rebirth). Threshold ${n(PRESTIGE.threshold)} × ${PRESTIGE.thresholdGrowth}^n, balanced skills and buyer, chamber = the best unlocked one at every Rebirth (hit-rate heuristic). Fresh save starts in The Box. "Tree %" = Cores spent on the tree / full tree cost.\n`);
+log(`Real offline rules while away (cap, efficiency, Idle Mastery, saved rate = the game's own EMA of earned cash (reset by Rebirth, 30 s minimum history), no offline purchases or Rebirth). Threshold ${n(PRESTIGE.threshold)} × ${PRESTIGE.thresholdGrowth}^n, balanced skills and buyer, chamber = the best unlocked one at every Rebirth (hit-rate heuristic). Fresh save starts in The Box. "Tree %" = Cores spent on the tree / full tree cost.\n`);
 for (const p0 of CASUAL_PROFILES) {
   const p = { ...p0, prestige: cfg.prestige as 'x2' | 'x5', spend: cfg.spend as 'aggressive' | 'balanced' };
   const r = simulateCasual(p, days);
