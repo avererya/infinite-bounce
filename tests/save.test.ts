@@ -158,17 +158,65 @@ describe('v0.1 save compatibility', () => {
     expect(s.lifetime.merges).toBe(6);
     expect(s.upgrades.ballValue).toBe(4);
   });
-  it('the player can merge the loaded pair at the new price', () => {
+  it('migrates v1 → v3: run merge counter comes from the reliable run.merges stat', () => {
     const s = deserialize(v01);
-    const plan = planMerge(s);
-    expect(plan).toMatchObject({ kind: 'ready', tier: 3 });
-    const before = s.cash;
-    mergeBest(s);
-    expect(s.cash).toBe(before - mergeCost(3));
+    expect(s.version).toBe(CONFIG.saveVersion);
+    expect(s.runMergeCount).toBe(6);
+    expect(s.lifetime.merges).toBe(6);
   });
-  it('saves written now still load (round trip)', () => {
-    expect(CONFIG.saveVersion).toBe(2);
+  it('migrates a v2 (v0.2.0) save, keeping Cores/skills and taking the counter from run.merges', () => {
+    const env = JSON.parse(v01);
+    env.v = 2; env.state.version = 2;
+    env.state.meta = { cores: 7, lifetimeCoresEarned: 10, lifetimeCoresSpent: 3, prestiges: 2, highestCoreReward: 6, fastestPrestigeSeconds: 900, bestRunEarnings: 1e11, skillRanks: { inc_global: 1 }, history: [] };
+    env.state.run.merges = 4; env.state.lifetime.merges = 30;
+    const s = deserialize(JSON.stringify(env));
+    expect(s.runMergeCount).toBe(4);
+    expect(s.lifetime.merges).toBe(30);
+    expect(s.meta.prestiges).toBe(2);
+    expect(s.meta.lifetimeCoresEarned).toBe(10);
+    expect(s.cash).toBe(12345.5);
+  });
+  it('no retroactive charge: cash/balls unchanged, next merge priced from the migrated counter', () => {
     const s = deserialize(v01);
-    expect(deserialize(serialize(s)).balls).toEqual(s.balls);
+    expect(s.cash).toBe(12345.5);
+    s.cash = mergeCost(6) + 10;
+    expect(planMerge(s)).toMatchObject({ kind: 'ready', tier: 3, cost: mergeCost(6) });
+    mergeBest(s);
+    expect(s.cash).toBe(10);
+    expect(s.runMergeCount).toBe(7);
+  });
+  it('saves without usable merge stats migrate conservatively to 0', () => {
+    const raw = JSON.parse(v01);
+    delete raw.state.run.merges;
+    expect(deserialize(JSON.stringify(raw)).runMergeCount).toBe(0);
+    raw.state.run = 'garbage';
+    expect(deserialize(JSON.stringify(raw)).runMergeCount).toBe(0);
+  });
+  it('run merge counter persists through save/load and export/import', () => {
+    const s = deserialize(v01); s.runMergeCount = 17;
+    expect(deserialize(serialize(s)).runMergeCount).toBe(17);
+    expect(importString(exportString(s)).runMergeCount).toBe(17);
+    const st = memStorage(); saveGame(st, s); expect(loadGame(st).state.runMergeCount).toBe(17);
+  });
+  it('rejects a corrupted counter (negative/NaN/huge) safely', () => {
+    const s = deserialize(v01);
+    for (const bad of [-5, 'x', null, 1e30]) {
+      const env = JSON.parse(serialize(s)); env.state.runMergeCount = bad;
+      const r = deserialize(JSON.stringify(env)).runMergeCount;
+      expect(Number.isFinite(r) && r >= 0 && r <= 1e6).toBe(true);
+    }
+  });
+  it('heals saves where lifetime totals were somehow below the run totals', () => {
+    const env = JSON.parse(v01); env.state.lifetime.cashEarned = 50; env.state.lifetime.merges = 1;
+    const s = deserialize(JSON.stringify(env));
+    expect(s.lifetime.cashEarned).toBe(99999);
+    expect(s.lifetime.merges).toBe(6);
+  });
+  it('saves written now round-trip at save version 3', () => {
+    expect(CONFIG.saveVersion).toBe(3);
+    const s = deserialize(v01);
+    const again = deserialize(serialize(s));
+    expect(again.balls).toEqual(s.balls);
+    expect(again.runMergeCount).toBe(s.runMergeCount);
   });
 });

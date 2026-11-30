@@ -116,6 +116,7 @@ export function performPrestige(s: GameState, now: number, expectedPrestiges?: n
   s.nextBallId = 1;
   for (let i = 0; i < lo.ballCount; i++) s.balls.push({ id: s.nextBallId++, tier: lo.ballTier });
   s.ballsPurchased = 0;
+  s.runMergeCount = 0; // cumulative merge pricing restarts each run (lifetime.merges is kept)
   s.padLevels = new Array(lo.padCount).fill(lo.padLevel);
   for (const id of UPGRADE_IDS as UpgradeId[]) s.upgrades[id] = Math.min(CONFIG.upgrades[id].maxLevel, lo.freeUpgradeLevel);
   s.run = emptyStats();

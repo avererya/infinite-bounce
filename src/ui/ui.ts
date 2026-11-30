@@ -2,7 +2,7 @@ import {
   bulkUpgradeQuote, lowestPadSlot, nextBallCost, nextPadCost, nextUpgradeCost, padsFull, planMerge, upgradeAtMax,
 } from '../core/actions';
 import { CONFIG, UPGRADE_IDS, tierDef, type UpgradeId } from '../core/config';
-import { ballCapacity, padMultiplier, padUpgradeCost, upgradeEffectValue } from '../core/economy';
+import { ballCapacity, nextMergeCost, padMultiplier, pricePadUpgrade, upgradeEffectValue } from '../core/economy';
 import { formatDuration, formatMoney, formatNumber } from '../core/format';
 import type { OfflineReport } from '../core/offline';
 import { representativeRate } from '../core/rate';
@@ -142,7 +142,7 @@ export class UI {
       html = `<h3>Pad slot ${slot + 1}</h3><p class="note" style="padding:0 0 8px;text-align:left">${isNext ? 'This is the next slot to unlock.' : 'Unlock earlier slots first — pads activate in order.'}</p>
         ${isNext ? `<button class="buy" id="p-buy" style="width:100%" ${s.cash >= nextPadCost(s) ? '' : 'disabled'}>Add Pad<small>${formatMoney(nextPadCost(s))}</small></button>` : ''}`;
     } else {
-      const cost = padUpgradeCost(lvl);
+      const cost = pricePadUpgrade(s, lvl);
       html = `<h3>Pad ${slot + 1} <span style="color:${padColor(lvl)}">● Level ${lvl}</span></h3>
         <div class="kv"><span>Income multiplier</span><span>×${formatNumber(padMultiplier(lvl))}</span>
         <span>Next level</span><span>×${formatNumber(padMultiplier(lvl + 1))}</span>
@@ -218,7 +218,7 @@ export class UI {
       + row('Best single-run earnings', formatMoney(Math.max(m.bestRunEarnings, s.run.cashEarned))) + row('Highest Core reward', formatNumber(m.highestCoreReward))
       + row('Current run duration', formatDuration(s.run.playSeconds)) + row('Lifetime cash earned', formatMoney(s.lifetime.cashEarned));
     const hist = m.history.slice(-5).reverse().map((h) => `<div class="row"><span>#${h.n} · ${formatDuration(h.durationSeconds)} · ${tierDef(h.highestTier).name}, ${h.peakBalls} balls</span><b>${formatMoney(h.runEarnings)} → ${formatNumber(h.cores)}</b></div>`).join('');
-    $('stats-body').innerHTML = `<div class="grp">Rebirth &amp; Cores</div>${prestigeRows}${hist ? `<div class="grp">Recent Rebirths</div>${hist}` : ''}<div class="grp">Current run</div>${this.statRows(s.run)}<div class="grp">Lifetime</div>${this.statRows(s.lifetime)}
+    $('stats-body').innerHTML = `<div class="grp">Rebirth &amp; Cores</div>${prestigeRows}${hist ? `<div class="grp">Recent Rebirths</div>${hist}` : ''}<div class="grp">Current run</div>${this.statRows(s.run)}<div class="row"><span>Next merge cost</span><b>${formatMoney(nextMergeCost(s))}</b></div><div class="grp">Lifetime</div>${this.statRows(s.lifetime)}
       <div class="grp">Income</div>
       <div class="row"><span>Cash / second (10s avg)</span><b>${formatMoney(this.game.rate.perSecond)}</b></div>
       <div class="row"><span>Saved offline rate</span><b>${formatMoney(representativeRate(s.rate))}/s</b></div>
@@ -384,7 +384,7 @@ export class UI {
   private refreshPadSheetButtons() {
     const s = this.game.state;
     const up = document.getElementById('p-up') as HTMLButtonElement | null;
-    if (up) up.disabled = s.cash < padUpgradeCost(s.padLevels[this.sheetSlot] ?? 1);
+    if (up) up.disabled = s.cash < pricePadUpgrade(s, s.padLevels[this.sheetSlot] ?? 1);
     const buy = document.getElementById('p-buy') as HTMLButtonElement | null;
     if (buy) buy.disabled = s.cash < nextPadCost(s);
   }
@@ -402,7 +402,7 @@ export class UI {
     this.setAct('btn-ball', full ? 'FULL' : formatMoney(nextBallCost(s)), !full && s.cash >= nextBallCost(s), true);
     this.setAct('btn-pad', padsFull(s) ? 'ALL' : formatMoney(nextPadCost(s)), !padsFull(s) && s.cash >= nextPadCost(s), true);
     const low = lowestPadSlot(s);
-    const upCost = padUpgradeCost(s.padLevels[low]);
+    const upCost = pricePadUpgrade(s, s.padLevels[low]);
     this.setAct('btn-uppad', `${formatMoney(upCost)}`, s.cash >= upCost, true);
     this.refreshMerge();
   }
@@ -421,7 +421,7 @@ export class UI {
     }
     const from = tierDef(plan.tier), to = tierDef(plan.tier + 1);
     title.textContent = `Merge T${plan.tier}→T${plan.tier + 1}`;
-    b.title = `${from.name} + ${from.name} → ${to.name}`;
+    b.title = `${from.name} + ${from.name} → ${to.name} · merge #${s.runMergeCount + 1} this run · every merge costs the same at a given time; each one raises the next price ×${CONFIG.merge.costGrowth}`;
     b.style.setProperty('--tier', to.glow);
     this.setAct('btn-merge', formatMoney(plan.cost), plan.kind === 'ready', true);
   }
