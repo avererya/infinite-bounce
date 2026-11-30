@@ -87,7 +87,7 @@ describe('v0.3.1 save compatibility (no schema change)', () => {
     expect(back.meta.cores).toBe(777); expect(back.meta.lifetimeCoresEarned).toBe(5000); expect(back.meta.discovered).toEqual([1, 2, 3, 4, 5, 9]);
     expect(back.meta.currentThreshold).toBe(8_123_456); expect(back.ballsPurchased).toBe(11); expect(back.runMergeCount).toBe(6);
     expect(back.settings.trails).toBe(false);
-    expect(JSON.parse(serialize(s)).v).toBe(6); // schema version unchanged: tier VALUES are derived from the tier number, never stored
+    expect(JSON.parse(serialize(s)).v).toBe(CONFIG.saveVersion); // tier VALUES are derived from the tier number, never stored (v0.3.2 bumps the schema to 7 for Gravity/Double Hit)
   });
   it('existing balls get the new values, historical earnings are untouched', () => {
     const s = newState(0); s.balls = [{ id: 1, tier: 6 }]; s.run.cashEarned = 123456; s.lifetime.cashEarned = 999999;

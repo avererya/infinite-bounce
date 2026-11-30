@@ -5,10 +5,12 @@
  */
 import { writeFileSync } from 'node:fs';
 import { CONFIG } from '../src/core/config';
-import { bouncePowerMult } from '../src/core/economy';
 import { PAD_SLOTS } from '../src/physics/geometry';
 import { measure } from '../src/sim/measure';
 
+/** the removed v0.2–v0.3.1 Bounce Power upgrade (historical benchmark; v0.3.2 replaced it with Gravity) */
+const BP = { perLevel: 0.05 };
+const bouncePowerMult = (r: number) => Math.min(CONFIG.physics.maxBouncePower, 1 + BP.perLevel * r);
 const seconds = Number(process.argv[2] ?? 30), seeds = Number(process.argv[3] ?? 2);
 const ranks = [0, 1, 5, 10, 20];
 const padSets = [1, 3, 5, 11];
@@ -16,7 +18,7 @@ const ballSets = [1, 5, 10, 20, 50, 100];
 const out: string[] = [];
 const log = (l = '') => { out.push(l); console.log(l); };
 log('# Bounce Power benchmark (measured, headless physics)\n');
-log(`Rank r gives bounce multiplier ${'`'}min(${CONFIG.physics.maxBouncePower}, 1 + ${CONFIG.upgrades.bouncePower.perLevel}·r)${'`'} on the pad kick. ${seconds} s per run after warm-up, ${seeds} seeds averaged. Tier-1 balls, pad level 1, nothing else changes, so hits/s is directly the income at constant multipliers. Side share = share of hits on slots on vertical walls.\n`);
+log(`Rank r gives bounce multiplier ${'`'}min(${CONFIG.physics.maxBouncePower}, 1 + ${BP.perLevel}·r)${'`'} on the pad kick. ${seconds} s per run after warm-up, ${seeds} seeds averaged. Tier-1 balls, pad level 1, nothing else changes, so hits/s is directly the income at constant multipliers. Side share = share of hits on slots on vertical walls.\n`);
 const isWall = (slot: number) => PAD_SLOTS[slot].edge === 1 || PAD_SLOTS[slot].edge === 5;
 for (const pads of padSets) {
   log(`## ${pads} active pad${pads === 1 ? '' : 's'}\n`);

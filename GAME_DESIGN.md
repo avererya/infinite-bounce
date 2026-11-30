@@ -29,7 +29,7 @@ Living design document: confirmed decisions, implementation decisions/deviations
 |---|---|---|
 | Pad slots | **11** slots (brief: ~10–12). Activation order: bottom → lower diagonals → low walls → high walls → mid walls → upper diagonals. | Fits the chamber without crowding; the open centre stays unobstructed. |
 | Starter pad | Bottom pad is wider (104 px vs 56 px). | A single 56 px pad gave ~0.28 hits/s for one ball, making the first minute sluggish. |
-| Energized bounce | On a paid impact the ball gets an extra velocity kick along the pad's inward normal with ±8° jitter, scaled by Bounce Power, then the global speed clamp. | Pads must "provide energized bounces" and sustain motion against inelastic ball-ball collisions. |
+| Energized bounce | On a paid impact the ball gets an extra velocity kick along the pad's inward normal with ±8° jitter, scaled by √(Gravity multiplier) since v0.3.2 (it was Bounce Power before), then the global speed clamp. | Pads must "provide energized bounces" and sustain motion against inelastic ball-ball collisions. |
 | Resting contact | A slow ball resting on a pad is popped (**unpaid**) every 0.5 s. Its fall back onto the pad is a normal paid impact if fast enough (≥ 60 px/s). | Without it, 50 balls pile up on few pads and stop circulating (measured: 50 balls / 5 pads → 54 % of ball-time nearly stationary; with it → 3 %). Income still requires a genuine impact; the cooldown (0.12 s per ball-pad pair) bounds it. |
 | Recycling | Ball slower than 40 px/s for 1.6 s, slower than 120 px/s for 5 s, or outside the chamber → teleported to the dispenser. | Spec: recycle stuck / low-momentum / escaped balls. |
 | Merge button (v0.1.1) | One tap merges the highest-tier affordable pair; fallback to lower tiers; disabled otherwise. No menu, no confirmation. | Brief §3 of v0.1.1. |
@@ -58,7 +58,8 @@ All values live in `src/core/config.ts`.
 |---|---|---|---|---|
 | Ball Value | $3 | 1.9 | +30 % (additive: 1 + 0.30·L) | none |
 | Pad Efficiency | $40 | 2.0 | +25 % | none |
-| Bounce Power | $100 | 2.0 | +5 % kick strength | level 20 (×2.0 hard clamp) |
+| Gravity (v0.3.2; was Bounce Power) | $400 | 3.5 | +5 % of baseline gravity | rank 10 (+5 permanent ranks → max ×1.75) |
+| Double Hit (v0.3.2) | $150 | 3.5 | +1 pp chance to pay a hit twice | rank 50 (50 %) |
 | Critical Chance | $150 | 2.2 | +2 % (starts 5 %) | level 35 / 75 % |
 | Critical Multiplier | $250 | 2.2 | +0.2× (starts 2×) | none |
 
@@ -154,3 +155,9 @@ Additional chamber shapes/sizes, specialised pads, collectible machines, special
 * **Tier value** `4.25^(tier-1)` (`CONFIG.tiers.valueRatio`), never rounded. Only the formula changed; the merge price, ball price and thresholds are as in v0.3.0.
 * **Minimum rebound** (`src/physics/world.ts`, `CONFIG.physics.minRebound*`, `trapStreak`, `trapImpulse*`): applied after the pad kick for landings on upward-facing surfaces; scaled by `|ny|^0.5` so slopes keep their character; lateral recovery failsafe for balls bouncing in place. It is baseline physics: free and not upgradeable.
 * Data and rationale: `docs/rebound-experiments.md`, `docs/merge-benchmark.md`, `docs/merge-pricing.md`, `docs/bounce-replacement.md`, `docs/targets.md`, `docs/REPORT-v0.3.1.md`.
+
+
+## v0.3.2 — Upgrades and permanent progression
+* **Merge** starts at $25 (`CONFIG.merge.baseCost`), same 1.45 growth. **Gravity** replaces Bounce Power (`CONFIG.upgrades.gravity`, permanent node `eng_bounce`), **Double Hit** is new (`CONFIG.upgrades.doubleHit`; roll in `Game.onPadHit`, payout in `recordHit`, expectation `1 + p` in `economy.ts`). Starting Tier has 20 ranks, Starting Balls 49 (`src/core/skillconfig.ts`).
+* Numbers: `src/core/numeric.ts` (precision rule, `MAX_AMOUNT`, save sanitizing without a 1e15 clamp). Schema 7 migration in `src/core/save.ts` (`MIGRATIONS[6]`).
+* Data and rationale: `docs/gravity-bench.md`, `docs/gravity-compat.md`, `docs/progression-v0.3.2.md`, `docs/v032-*.md`, `docs/REPORT-v0.3.2.md`.

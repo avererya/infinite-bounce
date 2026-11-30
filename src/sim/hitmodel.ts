@@ -1,5 +1,6 @@
 import { DEFAULT_CHAMBER } from '../physics/chambers';
 import { MEASURED, MEASURED_BALL_COUNTS } from '../core/measured';
+import { GRAVITY_BALLS, GRAVITY_FACTOR, GRAVITY_MULTS } from '../core/measured-gravity';
 
 function table(chamber: string) { return MEASURED[chamber] ?? MEASURED[DEFAULT_CHAMBER]; }
 
@@ -24,3 +25,23 @@ export function slotShare(pads: number, chamber: string = DEFAULT_CHAMBER): numb
   const row = t[Math.max(0, Math.min(t.length, pads) - 1)];
   return row.slice(0, pads);
 }
+
+/**
+ * Measured hit-rate factor of a gravity multiplier g (1 = baseline) for `balls` balls in `chamber` (docs/gravity-bench.md):
+ * bilinear interpolation over the measured gravity multipliers and ball counts; clamped to the measured range.
+ */
+export function gravityFactor(g: number, balls: number, chamber: string = DEFAULT_CHAMBER): number {
+  if (!(g > 1)) return 1;
+  const t = GRAVITY_FACTOR[chamber] ?? GRAVITY_FACTOR[DEFAULT_CHAMBER];
+  const lerpIdx = (xs: number[], x: number): [number, number, number] => {
+    if (x <= xs[0]) return [0, 0, 0];
+    if (x >= xs[xs.length - 1]) return [xs.length - 1, xs.length - 1, 0];
+    let i = 0; while (x > xs[i + 1]) i++;
+    return [i, i + 1, (x - xs[i]) / (xs[i + 1] - xs[i])];
+  };
+  const [g0, g1, fg] = lerpIdx(GRAVITY_MULTS, g);
+  const [b0, b1, fb] = lerpIdx(GRAVITY_BALLS, balls);
+  const at = (gi: number) => t[gi][b0] + (t[gi][b1] - t[gi][b0]) * fb;
+  return at(g0) + (at(g1) - at(g0)) * fg;
+}
+export const gravityHitFactor = gravityFactor;

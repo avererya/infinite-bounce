@@ -213,7 +213,7 @@ describe('v0.3 save migration (v5 → v6)', () => {
   };
   it('keeps the active run in the Funnel and grants access to the Funnel and The Box', () => {
     const st = deserialize(JSON.stringify({ v: 5, savedAt: 1, state: v5() }));
-    expect(st.version).toBe(6);
+    expect(st.version).toBe(CONFIG.saveVersion);
     expect(st.chamber).toBe('funnel');
     expect(st.padLevels).toEqual([3, 2, 1, 1]);
     expect(st.cash).toBe(4321);
@@ -249,7 +249,7 @@ describe('v0.3 save migration (v5 → v6)', () => {
   it('migrates directly from the very first save version', () => {
     const v1 = { cash: 50, balls: [{ id: 1, tier: 1 }], nextBallId: 2, ballsPurchased: 0, padLevels: [1], upgrades: {}, lifetime: {}, run: {}, rate: { ema: 0, seconds: 0 }, lastActive: 1, lastOfflineClaim: 0, settings: {}, version: 1 };
     const st = deserialize(JSON.stringify({ v: 1, savedAt: 1, state: v1 }));
-    expect(st.version).toBe(6); expect(st.chamber).toBe('funnel'); expect(st.meta.discovered).toContain(1);
+    expect(st.version).toBe(CONFIG.saveVersion); expect(st.chamber).toBe('funnel'); expect(st.meta.discovered).toContain(1);
   });
   it('fresh saves start in The Box with the new-game cash grant', () => {
     const s = freshState(0);
@@ -347,12 +347,12 @@ describe('v0.3 ball tiers (25)', () => {
 
 describe('v0.3 Starting Tier (12 ranks)', () => {
   const node = NODE_BY_ID.hs_tier;
-  it('has 12 ranks; ranks 1–3 keep their prices and later ranks grow by the configured factor', () => {
-    expect(node.maxRank).toBe(12);
+  it('ranks 1–12 keep their v0.3 prices (v0.3.2 extends the node to 20 ranks)', () => {
+    expect(node.maxRank).toBe(20);
     expect([0, 1, 2].map((r) => rankCost(node, r))).toEqual([50, 250, 1250]);
     expect(START_TIER_GROWTH).toBe(4);
     for (let r = 3; r < 12; r++) expect(rankCost(node, r)).toBe(Math.ceil(rankCost(node, r - 1) * START_TIER_GROWTH));
-    expect(START_TIER_COSTS).toHaveLength(12);
+    expect(START_TIER_COSTS).toHaveLength(20);
     expect(rankCost(node, 3)).toBe(5000); expect(rankCost(node, 4)).toBe(20000); expect(rankCost(node, 11)).toBe(327_680_000);
   });
   it('rank r starts every ball at tier r + 1, in every chamber, and is capped by the maximum tier', () => {

@@ -41,6 +41,7 @@ resize();
 if (pendingOffline) ui.showOffline(pendingOffline);
 if (game.recovered) ui.toast('Main save was damaged — restored from backup');
 else if (game.loadError) ui.toast('Saved game was unreadable; started fresh');
+ui.checkNotice();
 
 game.start();
 setInterval(() => ui!.tick(), 200);

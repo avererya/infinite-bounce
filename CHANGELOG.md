@@ -1,5 +1,29 @@
 # Changelog
 
+## 0.3.2 — Upgrades & permanent progression
+
+### Regular upgrades
+* **Merge** first price **$50 → $25** (`ceil(25 × 1.45^successfulMergesThisRun)`, growth, Merge Discount order, highest-pair selection, counter semantics and tutorial unchanged).
+* **Gravity replaces Bounce Power**: 10 ranks, +5 % of baseline gravity per rank (`1 + 0.05 × regular + 0.05 × permanent`, max ×1.75), `$400 × 3.5^rank`. Real gravitational acceleration; ball mass untouched; the minimum rebound speed follows the effective gravity (same bounce height). **Compatibility adjustment:** the energized pad kick scales with √(gravity multiplier) so a kick lifts a ball to the same height (without it The Tower lost up to 55 % income at ×1.75 with 100 balls: `docs/gravity-compat.md`). Benchmarks in `docs/gravity-bench.md`.
+* **Double Hit** (new): +1 pp per rank, 50 ranks, `$150 × 3.5^rank`. An independent roll per qualifying collision that repeats the final payout (critical included); no extra collision, impulse or recursion. New statistics: run and lifetime Double Hit counts; hits/crits count the physical collision once; a "×2" marker appears on the floating payout.
+* Upgrade cards show rank / maximum / current / next effect / price.
+
+### Permanent progression
+* **Gravity** replaces the permanent Bounce Power node (`eng_bounce`: same id, prerequisites, prices, five ranks, spent Cores); +5 % baseline gravity per rank, additive with the regular upgrade.
+* **Starting Tier 12 → 20 ranks** (tier 21 Antimatter at rank 20). Ranks 1–12 unchanged; ranks 13–20 cost 4× the previous rank (2× / 3× / 4× compared in `docs/v032-prices.md`).
+* **Starting Balls 10 → 49 ranks** (50 starting balls). Ranks 1–10 unchanged (`ceil(3 × 1.85^r)`); ranks 11–20 continue ×1.85, 21–31 ×2.0, 32–49 ×2.4 (three curves compared). The start never exceeds the ball capacity (50 base, +10 per Capacity rank); the Rebirth preview and confirmation show count and tier ("32 × Cosmic (tier 20)").
+* Rebirth threshold ($5M, +2 %/Rebirth), Core reward formula, passive bonus `1 + 1 % × available Cores`, the 10 % confirmation, offline rules and the 4.25× tier scaling are unchanged.
+
+### Numbers
+* New `src/core/numeric.ts`: doubles stay (exact below 2^53, 2^-52 relative precision above, `MAX_AMOUNT` 1e300); spending is never free at any magnitude; saves reject NaN / ±Infinity / negative / non-numbers. **The 1e15 Core clamp in save sanitizing is removed**, legitimate Core balances (and Core rewards, lifetime statistics, history) now survive save/load unchanged. No big-number library.
+
+### Saves (schema 6 → 7)
+* Bounce Power level L → Gravity rank `min(10, ceil(L/2))`; the paid value of the unrepresented levels is refunded once as cash (not counted as earnings) and a one-time notice explains it. Double Hit ranks and statistics start at 0. Everything else is kept (`docs/REPORT-v0.3.2.md` §4, §14).
+
+### Tooling
+* `scripts/gravity-bench.ts`, `gravity-compat.ts`, `v032-sim.ts` (fresh / prices / access / campaigns / casual), `v032-check.ts` (browser). The `src/sim/doublehit.ts` prototype stays only for the v0.3.1 tests; the simulator uses the measured Gravity factor table (`src/core/measured-gravity.ts`) and the exact Double Hit expectation. Focus Core-spending policies (Tier / Balls / combined) in the prestige simulator. The ROI reference strategy no longer idles for an out-of-reach best-ratio item.
+* Cache `infinite-bounce-v0.3.2`, `package.json` 0.3.2.
+
 ## 0.3.1 — Progression & physics refinement
 
 ### Tiers

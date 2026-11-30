@@ -4,6 +4,9 @@ import { NODE_BY_ID, legacyCostOfRanks, prereqsMet, rankCost, totalSpent } from 
 import { SKILL_NODES, ROOT_ID } from './skillconfig';
 import { defaultSettings, emptyChamberStats, emptyStats, newMeta, newState, freshState, type ChamberStats, type GameState, type Meta, type PrestigeRecord, type Stats } from './state';
 import { discoverTier } from './chamberlogic';
+import { discounted, skillEffects } from './skills';
+import { MAX_AMOUNT, sanitizeAmount } from './numeric';
+import { formatMoney } from './format';
 
 /** Versioned save handling: serialize, validate/sanitize, migrate, import/export. */
 
@@ -94,6 +97,50 @@ MIGRATIONS[5] = (old) => {
   };
 };
 
+/**
+ * v6 (v0.3.0–v0.3.1) -> v7 (v0.3.2): Bounce Power is replaced by Gravity; Double Hit is added.
+ * - Gravity rank = min(10, ceil(oldBouncePowerLevel / 2)).
+ * - Fairness: the Bounce Power levels the player PAID for this run (levels above the Free Upgrades grant) are valued at their list price
+ *   with the current Upgrade Discount; the Gravity ranks received are valued the same way at Gravity prices. If the paid value is
+ *   larger, the difference is refunded as cash once. The refund is not run earnings (it does not move Rebirth progress or statistics).
+ * - Permanent node eng_bounce keeps its id, ranks, prerequisites and Core accounting; it is now the permanent Gravity node.
+ * - Double Hit starts at rank 0; Double Hit statistics start at 0 (sanitizeStats defaults). Nothing else changes.
+ */
+export const BOUNCE_POWER_LEGACY = { baseCost: 90, costGrowth: 4.5, maxLevel: 20 } as const;
+export function gravityRankForBouncePower(level: number): number {
+  return Math.min(CONFIG.upgrades.gravity.maxLevel, Math.ceil(Math.max(0, level) / 2));
+}
+export function bouncePowerMigration(level: number, freeLevels: number, upgradeDiscount: number): { gravityRank: number; paidValue: number; gravityValue: number; refund: number } {
+  const L = Math.max(0, Math.min(BOUNCE_POWER_LEGACY.maxLevel, Math.floor(level)));
+  const gravityRank = gravityRankForBouncePower(L);
+  let paidValue = 0;
+  for (let i = Math.min(L, Math.max(0, Math.floor(freeLevels))); i < L; i++) paidValue += discounted(Math.ceil(BOUNCE_POWER_LEGACY.baseCost * Math.pow(BOUNCE_POWER_LEGACY.costGrowth, i)), upgradeDiscount);
+  let gravityValue = 0;
+  const g = CONFIG.upgrades.gravity;
+  for (let j = 0; j < gravityRank; j++) gravityValue += discounted(Math.ceil(g.baseCost * Math.pow(g.costGrowth, j)), upgradeDiscount);
+  return { gravityRank, paidValue, gravityValue, refund: Math.max(0, paidValue - gravityValue) };
+}
+MIGRATIONS[6] = (old) => {
+  if (!old || typeof old !== 'object') return old;
+  const up = old.upgrades && typeof old.upgrades === 'object' ? { ...old.upgrades } : {};
+  const raw = Number(up.bouncePower);
+  const level = Number.isFinite(raw) && raw > 0 ? Math.floor(raw) : 0;
+  delete up.bouncePower;
+  const ranks = old.meta && typeof old.meta === 'object' && old.meta.skillRanks && typeof old.meta.skillRanks === 'object' ? old.meta.skillRanks : {};
+  const prestiges = old.meta && Number(old.meta.prestiges) >= 1;
+  const fx = skillEffects({ skillRanks: prestiges ? ranks : {} });
+  const mig = bouncePowerMigration(level, fx.freeUpgrades, fx.upgradeDiscount);
+  up.gravity = mig.gravityRank;
+  up.doubleHit = 0;
+  const cash = typeof old.cash === 'number' && Number.isFinite(old.cash) && old.cash > 0 ? old.cash : 0;
+  const flags = old.flags && typeof old.flags === 'object' ? { ...old.flags } : {};
+  if (level > 0) {
+    flags.notice = `Bounce Power has been replaced by Gravity. Your ${level} Bounce Power level${level === 1 ? '' : 's'} became Gravity rank ${mig.gravityRank}`
+      + (mig.refund > 0 ? ` and ${formatMoney(mig.refund)} was refunded for the difference.` : '.');
+  }
+  return { ...old, upgrades: up, cash: Math.min(MAX_AMOUNT, cash + mig.refund), flags };
+};
+
 const num = (x: unknown, d: number, min = 0, max = Number.MAX_VALUE): number =>
   typeof x === 'number' && Number.isFinite(x) ? Math.min(max, Math.max(min, x)) : d;
 const int = (x: unknown, d: number, min = 0, max = 1e9): number => Math.floor(num(x, d, min, max));
@@ -102,7 +149,7 @@ function sanitizeStats(x: any): Stats {
   const d = emptyStats();
   const o: any = x && typeof x === 'object' ? x : {};
   const out: any = {};
-  for (const k of Object.keys(d) as (keyof Stats)[]) out[k] = num(o[k], d[k]);
+  for (const k of Object.keys(d) as (keyof Stats)[]) out[k] = sanitizeAmount(o[k], d[k]);
   out.highestTier = Math.max(1, Math.min(CONFIG.tiers.maxTier, Math.floor(out.highestTier)));
   return out as Stats;
 }
@@ -134,23 +181,30 @@ export function sanitizeMeta(raw: any): Meta {
     const claimed = num(spentRaw[id], NaN);
     m.nodeSpent[id] = Number.isFinite(claimed) ? Math.min(hi, Math.max(lo, Math.floor(claimed))) : legacy;
   }
+  // Core balances (v0.3.2): no magnitude clamp below MAX_AMOUNT (the v0.2–v0.3.1 1e15 clamp deleted legitimate Cores); NaN /
+  // Infinity / negative values are rejected. Available Cores can never exceed lifetime earned − spent; a difference of only rounding
+  // size (balances above 2^53) heals by raising the lifetime total instead of deleting Cores.
   const spent = totalSpent(m);
-  const earnedClaimed = int(r.lifetimeCoresEarned, 0, 0, 1e15);
+  const earnedClaimed = sanitizeAmount(r.lifetimeCoresEarned, 0, true);
   m.lifetimeCoresEarned = Math.max(earnedClaimed, spent);
   m.lifetimeCoresSpent = spent; // authoritative: derived from ranks
-  m.cores = Math.min(int(r.cores, 0, 0, 1e15), m.lifetimeCoresEarned - spent);
+  const coresClaimed = sanitizeAmount(r.cores, 0, true);
+  const room = m.lifetimeCoresEarned - spent;
+  if (coresClaimed <= room) m.cores = coresClaimed;
+  else if (coresClaimed - room <= coresClaimed * 1e-12 + 1) { m.cores = coresClaimed; m.lifetimeCoresEarned = Math.min(MAX_AMOUNT, coresClaimed + spent); }
+  else m.cores = room;
   m.currentThreshold = num(r.currentThreshold, prestigeThresholdFor(m.prestiges), 1, 1e300);
-  m.highestCoreReward = int(r.highestCoreReward, 0, 0, 1e15);
+  m.highestCoreReward = sanitizeAmount(r.highestCoreReward, 0, true);
   m.fastestPrestigeSeconds = num(r.fastestPrestigeSeconds, 0);
-  m.bestRunEarnings = num(r.bestRunEarnings, 0);
+  m.bestRunEarnings = sanitizeAmount(r.bestRunEarnings, 0);
   const hist: PrestigeRecord[] = [];
   if (Array.isArray(r.history)) {
     for (const h of r.history.slice(-PRESTIGE.historyMax)) {
       if (!h || typeof h !== 'object') continue;
       hist.push({
-        n: int(h.n, 0, 0, 1e7), at: num(h.at, 0, 0, 1e15), durationSeconds: num(h.durationSeconds, 0), runEarnings: num(h.runEarnings, 0),
-        cores: int(h.cores, 0, 0, 1e15), highestTier: Math.max(1, int(h.highestTier, 1, 1, CONFIG.tiers.maxTier)),
-        peakBalls: int(h.peakBalls, 0, 0, 100000), peakRate: num(h.peakRate, 0),
+        n: int(h.n, 0, 0, 1e7), at: num(h.at, 0, 0, 1e15), durationSeconds: num(h.durationSeconds, 0), runEarnings: sanitizeAmount(h.runEarnings, 0),
+        cores: sanitizeAmount(h.cores, 0, true), highestTier: Math.max(1, int(h.highestTier, 1, 1, CONFIG.tiers.maxTier)),
+        peakBalls: int(h.peakBalls, 0, 0, 100000), peakRate: sanitizeAmount(h.peakRate, 0),
         threshold: num(h.threshold, PRESTIGE.legacyThreshold, 1, 1e300),
         ...(isChamberId(h.chamber) ? { chamber: h.chamber } : {}),
       });
@@ -165,8 +219,8 @@ export function sanitizeMeta(raw: any): Meta {
     const d = emptyChamberStats();
     m.chamberStats[c.id] = {
       runsStarted: int(o.runsStarted, 0, 0, 1e9), runsCompleted: int(o.runsCompleted, 0, 0, 1e9), playSeconds: num(o.playSeconds, 0),
-      cashEarned: num(o.cashEarned, 0), hits: num(o.hits, 0), highestTier: int(o.highestTier, d.highestTier, 1, CONFIG.tiers.maxTier),
-      peakBalls: int(o.peakBalls, 0, 0, 100000), fastestSeconds: num(o.fastestSeconds, 0), highestCoreReward: int(o.highestCoreReward, 0, 0, 1e15),
+      cashEarned: sanitizeAmount(o.cashEarned, 0), hits: sanitizeAmount(o.hits, 0), highestTier: int(o.highestTier, d.highestTier, 1, CONFIG.tiers.maxTier),
+      peakBalls: int(o.peakBalls, 0, 0, 100000), fastestSeconds: num(o.fastestSeconds, 0), highestCoreReward: sanitizeAmount(o.highestCoreReward, 0, true),
     };
   }
   const disc = Array.isArray(r.discovered) ? r.discovered : [];
@@ -228,7 +282,7 @@ export function sanitizeState(raw: any, now = Date.now()): GameState {
   return {
     version: CONFIG.saveVersion,
     chamber,
-    cash: num(raw.cash, 0),
+    cash: sanitizeAmount(raw.cash, 0),
     balls: capped,
     nextBallId: nextId,
     ballsPurchased: int(raw.ballsPurchased, 0),
@@ -237,12 +291,15 @@ export function sanitizeState(raw: any, now = Date.now()): GameState {
     upgrades,
     lifetime,
     run,
-    rate: { ema: num(rr.ema, 0), seconds: num(rr.seconds, 0, 0, CONFIG.offline.historyCapSeconds) },
+    rate: { ema: num(rr.ema, 0, 0, MAX_AMOUNT), seconds: num(rr.seconds, 0, 0, CONFIG.offline.historyCapSeconds) },
     lastActive: num(raw.lastActive, now, 0, 1e15),
     lastOfflineClaim: num(raw.lastOfflineClaim, 0, 0, 1e15),
     settings,
     meta,
-    flags: { mergeTutorialSeen: !!(raw.flags && raw.flags.mergeTutorialSeen) },
+    flags: {
+      mergeTutorialSeen: !!(raw.flags && raw.flags.mergeTutorialSeen),
+      ...(raw.flags && typeof raw.flags.notice === 'string' && raw.flags.notice ? { notice: raw.flags.notice.slice(0, 400) } : {}),
+    },
   };
 }
 

@@ -32,7 +32,7 @@ export const CASUAL_DAY_MARKS = [1, 7, 30, 90, 180, 365];
 
 export interface CasualSnapshot {
   day: number; prestiges: number; lifetimeCores: number; ranks: number; treePct: number;
-  spentByBranch: Record<string, number>; chamber: string; tierRank: number; avgRunMinutes: number; offlineShare: number; startIncome: number; available: number;
+  spentByBranch: Record<string, number>; chamber: string; tierRank: number; ballsRank: number; avgRunMinutes: number; offlineShare: number; startIncome: number; available: number;
 }
 
 export function simulateCasual(p: CasualProfile, days = 180): { profile: CasualProfile; snaps: CasualSnapshot[]; activeSeconds: number; awaySeconds: number } {
@@ -83,7 +83,7 @@ export function simulateCasual(p: CasualProfile, days = 180): { profile: CasualP
       for (const n of SKILL_NODES) if (!n.reserved && n.id !== 'rebirth') { const b: Branch = n.branch; by[b] = (by[b] ?? 0) + (s.meta.nodeSpent[n.id] ?? 0); }
       snaps.push({
         day, prestiges: s.meta.prestiges, lifetimeCores: s.meta.lifetimeCoresEarned, ranks: totalRanksPurchased(s.meta),
-        treePct: Math.min(100, (100 * (totalSpent(s.meta) - Math.max(0, (s.meta.nodeSpent.hs_tier ?? 0) - 1550))) / treeTotal), spentByBranch: by, chamber: s.chamber, tierRank: s.meta.skillRanks.hs_tier ?? 0,
+        treePct: Math.min(100, (100 * (totalSpent(s.meta) - Math.max(0, (s.meta.nodeSpent.hs_tier ?? 0) - 1550))) / treeTotal), spentByBranch: by, chamber: s.chamber, tierRank: s.meta.skillRanks.hs_tier ?? 0, ballsRank: s.meta.skillRanks.hs_balls ?? 0,
         avgRunMinutes: runCount ? runSecondsSum / runCount / 60 : 0, offlineShare: totalCash > 0 ? offlineCash / totalCash : 0,
         startIncome: coreIncomeMultiplier(s.meta), available: s.meta.cores,
       });

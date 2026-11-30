@@ -1,9 +1,10 @@
 import { CONFIG, UPGRADE_IDS, type UpgradeId } from './config';
 import {
-  ballCapacity, priceBall, priceMerge, pricePad, pricePadUpgrade, priceUpgrade, upgradeMaxLevel,
+  ballCapacity, priceBall, priceMerge, pricePad, pricePadUpgrade, priceUpgrade, stateDoubleHitChance, upgradeMaxLevel,
 } from './economy';
 import { type GameState, type Stats } from './state';
 import { discoverTier, padCapacity } from './chamberlogic';
+import { MAX_AMOUNT, addAmount, subtractAmount } from './numeric';
 
 /** All state mutations go through these pure-ish functions (also used by the headless sim). */
 
@@ -17,27 +18,41 @@ export function canAfford(s: GameState, cost: number): boolean {
 }
 
 function spend(s: GameState, cost: number): boolean {
-  if (!(cost >= 0) || s.cash < cost) return false;
-  s.cash = Math.max(0, s.cash - cost);
+  if (!(cost >= 0) || !Number.isFinite(cost) || s.cash < cost) return false;
+  s.cash = subtractAmount(s.cash, cost); // precision rule: never free at huge balances (src/core/numeric.ts)
   return true;
 }
 
-/** Largest value cash / earnings are allowed to reach. Far below Number.MAX_VALUE (≈1.8e308) so sums can never overflow to Infinity. */
-export const MAX_AMOUNT = 1e300;
+/** Largest value cash / earnings are allowed to reach (re-exported from numeric.ts). */
+export { MAX_AMOUNT };
 
 export function addCash(s: GameState, amount: number): void {
   if (!(amount > 0) || !Number.isFinite(amount)) return;
-  s.cash = Math.min(MAX_AMOUNT, s.cash + amount);
-  bumpBoth(s, (st) => { st.cashEarned = Math.min(MAX_AMOUNT, st.cashEarned + amount); });
+  s.cash = addAmount(s.cash, amount);
+  bumpBoth(s, (st) => { st.cashEarned = addAmount(st.cashEarned, amount); });
 }
 
-export function recordHit(s: GameState, amount: number, crit: boolean): void {
-  addCash(s, amount);
+/**
+ * One qualifying pad collision. `amount` is the payout of the collision (already including its critical multiplier);
+ * `double` = the Double Hit roll succeeded, so the same amount is paid a second time. Physical statistics (hits, crits) count the
+ * collision once; Double Hits have their own counter; cash, earnings and the biggest-hit record use the actual total payout.
+ * Returns the total paid.
+ */
+export function recordHit(s: GameState, amount: number, crit: boolean, double = false): number {
+  const total = double ? amount * 2 : amount;
+  addCash(s, total);
   bumpBoth(s, (st) => {
     st.hits++;
     if (crit) st.crits++;
-    st.biggestHit = Math.max(st.biggestHit, amount);
+    if (double) st.doubleHits++;
+    st.biggestHit = Math.max(st.biggestHit, total);
   });
+  return total;
+}
+
+/** Double Hit roll for one qualifying collision (a uniform draw in [0, 1)); never recursive: one roll per collision */
+export function rollDoubleHit(s: GameState, draw: number): boolean {
+  return draw < stateDoubleHitChance(s);
 }
 
 // ----- balls -----

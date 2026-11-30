@@ -41,6 +41,7 @@ Dev/analysis tools:
 * `npm run measure` — measures every chamber's hit-rate table with the real physics (regenerates `src/core/measured.ts` and `docs/physics-measurements.txt`).
 * `npm run chamber-report` — writes `docs/chambers.md`.
 * v0.3.1 analyses (each writes into `docs/`): `npx tsx scripts/rebound-experiment.ts`, `rebound-select.ts`, `merge-benchmark.ts`, `merge-pricing.ts`, `bounce-replacement.ts`, `targets.ts`; browser check `npm run build && npx tsx scripts/v031-check.ts`.
+* v0.3.2: `npx tsx scripts/gravity-bench.ts` (regenerates `src/core/measured-gravity.ts`), `gravity-compat.ts`, `v032-sim.ts --part fresh|prices|access|campaigns|casual`, browser check `npm run build && npx tsx scripts/v032-check.ts`.
 * `npm run build && npx tsx scripts/v030-check.ts` — chamber picker, collection, Starting Tier and large-number browser flows (headless Chrome; set `CHROME_PATH`).
 
 ## Deploying to Cloudflare Pages

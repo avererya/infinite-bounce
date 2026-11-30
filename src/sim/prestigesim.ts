@@ -3,8 +3,8 @@ import { prestigeThresholdFor } from '../core/config';
 import { ballCapacity } from '../core/economy';
 import { offlineLimits } from '../core/offline';
 import { performPrestige, prestigeEligible, prestigeReward, startingLoadout } from '../core/prestige';
-import { SKILL_NODES, type Branch } from '../core/skillconfig';
-import { buySkill, coreIncomeMultiplier, nodeStatus, rankCost, totalRanksPurchased, totalSpent } from '../core/skills';
+import { SKILL_NODES, type Branch, type SkillNodeDef } from '../core/skillconfig';
+import { NODE_BY_ID, buySkill, coreIncomeMultiplier, nodeStatus, rankCost, totalRanksPurchased, totalSpent } from '../core/skills';
 import { freshState, type GameState } from '../core/state';
 import { unlockedChambers } from '../core/chamberlogic';
 import { hitsPerSecond } from './hitmodel';
@@ -16,7 +16,14 @@ import { STRATEGIES, incomeRate, type Strategy } from './simulator';
  * Player model: continuous perfect-reaction active play (no AFK time), which makes results optimistic.
  */
 
-export type SkillPolicyId = 'income' | 'headstart' | 'engineering' | 'idle' | 'balanced';
+/**
+ * Core spending policies. income/headstart/engineering/idle: prefer that branch (cheapest node first). balanced: cheapest node anywhere.
+ * v0.3.2 focus policies: tier = Starting Tier first, balls = Starting Balls first, combined = whichever of the two has the cheaper next
+ * rank. A focus policy buys the focus node (and its prerequisites) whenever affordable and buys nothing else while the focus is
+ * unaffordable (it saves, but still buys any other node costing ≤ 10 % of the focus price); once the focus is maxed it falls back to balanced. Focus purchases ignore the spend mode's 20 % rule.
+ */
+export type SkillPolicyId = 'income' | 'headstart' | 'engineering' | 'idle' | 'balanced' | 'tier' | 'balls' | 'combined';
+const FOCUS: Partial<Record<SkillPolicyId, string[]>> = { tier: ['hs_tier'], balls: ['hs_balls'], combined: ['hs_tier', 'hs_balls'] };
 export type PrestigePolicyId = 'immediate' | 'x2' | 'x5' | 'x10' | 'rate';
 /** how Cores are spent: aggressive = everything affordable; balanced = only purchases costing ≤ 20 % of the available Cores; hoard = never */
 export type SpendMode = 'aggressive' | 'balanced' | 'hoard';
@@ -47,7 +54,35 @@ export const PRESTIGE_POLICIES: PrestigePolicyId[] = ['immediate', 'x2', 'x5', '
 export function spendCores(s: GameState, policy: SkillPolicyId, mode: SpendMode = 'aggressive'): number {
   let spent = 0;
   if (mode === 'hoard') return 0;
-  const preferred: Branch[] = policy === 'balanced' ? [] : [policy];
+  const focus = FOCUS[policy];
+  if (focus) {
+    for (let guard = 0; guard < 2000; guard++) {
+      // the focus nodes plus any missing prerequisite on their path (prerequisites need rank 1)
+      const want = new Set<string>();
+      const need = (id: string) => {
+        const nd = NODE_BY_ID[id];
+        for (const p of nd.prereqs) if (p !== 'rebirth' && (s.meta.skillRanks[p] ?? 0) < nd.prereqRanks) need(p);
+        want.add(id);
+      };
+      for (const id of focus) if ((s.meta.skillRanks[id] ?? 0) < NODE_BY_ID[id].maxRank) need(id);
+      if (want.size === 0) break; // focus maxed: fall through to balanced spending below
+      const open = [...want].map((id) => NODE_BY_ID[id]).filter((n) => nodeStatus(s.meta, n) === 'available' || nodeStatus(s.meta, n) === 'unaffordable');
+      if (open.length === 0) return spent;
+      const price = (n: SkillNodeDef) => rankCost(n, s.meta.skillRanks[n.id] ?? 0);
+      const pick = open.reduce((a, b) => (price(b) < price(a) ? b : a));
+      const r = buySkill(s, pick.id);
+      if (r.ok) { spent += r.cost; continue; }
+      // the cheapest focus rank is unaffordable: save for it, but still buy any other node that costs at most 10 % of that price
+      const cheap = SKILL_NODES.filter((n) => nodeStatus(s.meta, n) === 'available' && !want.has(n.id) && price(n) <= 0.1 * price(pick));
+      if (cheap.length === 0) return spent;
+      const c = cheap.reduce((a, b) => (price(b) < price(a) ? b : a));
+      const rr = buySkill(s, c.id);
+      if (!rr.ok) return spent;
+      spent += rr.cost;
+    }
+    policy = 'balanced';
+  }
+  const preferred: Branch[] = policy === 'balanced' || FOCUS[policy] ? [] : [policy as Branch];
   for (let guard = 0; guard < 2000; guard++) {
     const avail = SKILL_NODES.filter((n) => nodeStatus(s.meta, n) === 'available');
     if (avail.length === 0) break;
@@ -86,6 +121,10 @@ export interface RunLog {
   spent: number;
   threshold: number;
   chamber: string;
+  /** permanent ranks after this Rebirth's purchases (v0.3.2) */
+  tierRank: number;
+  ballsRank: number;
+  activeSeconds: number;
 }
 
 export interface Snapshot {
@@ -175,6 +214,7 @@ export function simulateCampaign(opts: {
         coresPerMinute: r.cores / (duration / 60), incomeAtEnd: endIncome, startIncome,
         lifetimeBonus: coreIncomeMultiplier(s.meta), ranks: totalRanksPurchased(s.meta),
         lifetimeCores: s.meta.lifetimeCoresEarned, available: s.meta.cores, highestTier: r.record.highestTier, offlinePotential: offlinePotential(s), spent: totalSpent(s.meta), threshold: r.record.threshold, chamber: ranChamber,
+        tierRank: s.meta.skillRanks.hs_tier ?? 0, ballsRank: s.meta.skillRanks.hs_balls ?? 0, activeSeconds: t,
       };
       runs.push(log);
       opts.purchase.reset?.();
