@@ -95,3 +95,7 @@ Aspirational target "≈ 3–6 months to complete": the cautious casual player f
 2. Patient casual players finish the tree in 1–2 months (target 3–6 months).
 3. 3 pads at 25 min (guideline 4–6); 100 balls with 1–2 pads still pile up (capacity above 50 is a late purchase).
 4. All sim players are perfect and continuously reactive; offline saved-rate is approximated by the income at the end of the session.
+
+---
+## v0.2.3 addendum
+Prices, threshold ($15M) and the available-Core bonus are described in `docs/REPORT-v0.2.3.md`; simulations in `docs/economy-v0.2.3-sim.txt`, `docs/prestige-sim.md`, `docs/casual-sim.md`. The v0.2.2 text above is kept for history (`docs/ECONOMY-v0.2.2.md`).

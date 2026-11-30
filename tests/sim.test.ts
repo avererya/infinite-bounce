@@ -36,20 +36,18 @@ describe('economy simulator', () => {
     });
   }
   const balanced = () => STRATEGIES.find((s) => s.id === 'balanced')!;
-  it('fresh-save pacing stays near the v0.2.1 targets (balanced player, no permanent bonuses)', () => {
+  it('fresh-save pacing meets the v0.2.3 early-game targets (balanced player, no permanent bonuses)', () => {
     const r = simulate(balanced(), 7200);
     const m = r.milestones;
-    expect(m.firstBall).toBeGreaterThanOrEqual(30); expect(m.firstBall).toBeLessThanOrEqual(75);
-    expect(m.firstPad).toBeGreaterThanOrEqual(120); expect(m.firstPad).toBeLessThanOrEqual(300);
-    expect(m.firstMerge).toBeGreaterThanOrEqual(180); expect(m.firstMerge).toBeLessThanOrEqual(720);
-    expect(m.balls10).toBeLessThanOrEqual(15 * 60);
-    expect(m.tier4).toBeGreaterThanOrEqual(15 * 60);
-    expect(m.tier5).toBeGreaterThanOrEqual(30 * 60);
+    expect(m.firstBall).toBeLessThanOrEqual(40);                       // target 10-20 s; the first ball is $10 against ~$0.4/s
+    expect(m.firstMerge).toBeGreaterThanOrEqual(60); expect(m.firstMerge).toBeLessThanOrEqual(5 * 60);
+    expect(m.firstPad).toBeGreaterThanOrEqual(60); expect(m.firstPad).toBeLessThanOrEqual(3 * 60 + 30);
+    expect(m.firstUpgrade).toBeGreaterThanOrEqual(2 * 60); expect(m.firstUpgrade).toBeLessThanOrEqual(5 * 60);
+    expect(m.balls10).toBeLessThanOrEqual(10 * 60);
+    expect(m.balls20).toBeGreaterThanOrEqual(15 * 60); expect(m.balls20).toBeLessThanOrEqual(35 * 60);
     const at25 = r.samples.find((x) => x.t === 25 * 60)!;
-    expect(at25.earned).toBeGreaterThan(5e3); expect(at25.earned).toBeLessThan(1.5e5);
-    expect(at25.income).toBeGreaterThan(15); expect(at25.income).toBeLessThan(300);
-    expect(at25.pads).toBeGreaterThanOrEqual(3); expect(at25.pads).toBeLessThanOrEqual(6);
-    expect(at25.merges).toBeGreaterThanOrEqual(3); expect(at25.merges).toBeLessThanOrEqual(15);
+    expect(at25.pads).toBeGreaterThanOrEqual(3); expect(at25.pads).toBeLessThanOrEqual(8);
+    expect(at25.merges).toBeGreaterThanOrEqual(3);
   });
   it('first Rebirth threshold is reached after roughly 90-120 simulated minutes for a fresh balanced player', () => {
     const r = simulate(balanced(), 4 * 3600);

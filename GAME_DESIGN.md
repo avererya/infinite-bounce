@@ -136,3 +136,8 @@ Additional chamber shapes/sizes, specialised pads, collectible machines, special
 * **Rebirth threshold:** `ceil(10,000,000 × 1.02^completedRebirths)`, stored in `meta.currentThreshold` for the active run. Reward `floor(5 × sqrt(runEarnings / currentThreshold) × (1 + 0.1 × Core Rewards rank))`; passive `1 + 0.01 × lifetimeCores`.
 * **Permanent pricing:** nodes may carry explicit per-rank prices (`costs`); otherwise `ceil(base × 1.85^rank)`. Starting Tier 50/250/1,250, Starting Pad Level 75/375/1,875. `meta.nodeSpent` records what was actually paid per node (v3 saves were back-filled with the old 1.5 formula).
 * Open design concerns with data: `docs/ECONOMY.md` ("Remaining concerns").
+
+## v0.2.3 — available-Core bonus, confirmations and early prices
+* Passive bonus `1 + 0.01 × available Cores` (uncapped). Spending Cores lowers it immediately; lifetime Cores are only a statistic. Purchases > 10 % of available Cores ask for confirmation (exactly 10 % does not).
+* Prices: ball `ceil(10×1.25^paid)`, merge `ceil(50×1.45^merges)`, first extra pad $100. First Rebirth threshold $15M, growth 1.02^n.
+* Core spending vs Rebirth timing is a real trade-off; see `docs/REPORT-v0.2.3.md` and `docs/prestige-sim.md`.

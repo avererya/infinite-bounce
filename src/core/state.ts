@@ -95,7 +95,16 @@ export interface GameState {
   lastOfflineClaim: number;
   settings: Settings;
   meta: Meta;
+  /** one-time UI flags; persist across Rebirths */
+  flags: Flags;
 }
+
+export interface Flags {
+  /** the first-merge tip was shown and dismissed (or the player merged on their own) */
+  mergeTutorialSeen: boolean;
+}
+
+export function defaultFlags(): Flags { return { mergeTutorialSeen: false }; }
 
 export function emptyStats(): Stats {
   return {
@@ -129,6 +138,7 @@ export function newState(now = Date.now()): GameState {
     lastOfflineClaim: 0,
     settings: defaultSettings(),
     meta: newMeta(),
+    flags: defaultFlags(),
   };
 }
 

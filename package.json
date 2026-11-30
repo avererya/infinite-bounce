@@ -1,6 +1,6 @@
 {
   "name": "infinite-bounce",
-  "version": "0.2.2",
+  "version": "0.2.3",
   "description": "Infinite Bounce - a physics-based incremental idle game",
   "scripts": {
     "dev": "vite",
@@ -15,7 +15,8 @@
     "compare": "tsx scripts/compare.ts",
     "check:v02": "tsx scripts/v02-check.ts",
     "prestige-sim": "tsx scripts/prestige-sim.ts",
-    "casual-sim": "tsx scripts/casual-sim.ts"
+    "casual-sim": "tsx scripts/casual-sim.ts --scenario patient && tsx scripts/casual-sim.ts --scenario cautious",
+    "bounce-bench": "tsx scripts/bounce-bench.ts"
   },
   "dependencies": {
     "matter-js": "^0.20.0"

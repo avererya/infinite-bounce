@@ -14,7 +14,7 @@ import { padColor, type Renderer } from '../render/renderer';
 import { RebirthView } from './rebirth';
 import { SkillTreeView } from './skilltree';
 import { BRANCH_INFO } from '../core/skillconfig';
-import { NODE_BY_ID, coreIncomeMultiplier, rankCost, rankOf, treeUnlocked, totalRanksPurchased } from '../core/skills';
+import { NODE_BY_ID, coreIncomeMultiplier, previewPurchase, rankCost, rankOf, treeUnlocked, totalRanksPurchased } from '../core/skills';
 import { prestigeEligible, type PrestigeResult } from '../core/prestige';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -217,7 +217,7 @@ export class UI {
     for (const k of Object.keys(life) as (keyof Stats)[]) life[k] = Math.max(life[k], run[k]);
     const row = (k: string, v: string) => `<div class="row"><span>${k}</span><b>${v}</b></div>`;
     const prestigeRows = row('Total Rebirths', String(m.prestiges)) + row('Unspent Cores', formatNumber(m.cores)) + row('Lifetime Cores earned', formatNumber(m.lifetimeCoresEarned))
-      + row('Lifetime Cores spent', formatNumber(m.lifetimeCoresSpent)) + row('Permanent Core income bonus', `+${formatNumber((coreIncomeMultiplier(m) - 1) * 100)}% (×${formatNumber(coreIncomeMultiplier(m))})`)
+      + row('Lifetime Cores spent', formatNumber(m.lifetimeCoresSpent)) + row('Passive bonus from available Cores', `+${formatNumber((coreIncomeMultiplier(m) - 1) * 100)}% (×${formatNumber(coreIncomeMultiplier(m))})`)
       + row('Skill ranks purchased', String(totalRanksPurchased(m))) + row('Fastest Rebirth', m.fastestPrestigeSeconds ? formatDuration(m.fastestPrestigeSeconds) : '—')
       + row('Best single-run earnings', formatMoney(Math.max(m.bestRunEarnings, run.cashEarned))) + row('Highest Core reward', formatNumber(m.highestCoreReward))
       + row('Current run duration', formatDuration(run.playSeconds)) + row('Lifetime cash earned', formatMoney(life.cashEarned))
@@ -336,10 +336,46 @@ export class UI {
     if (fresh || $('sheet-body').dataset.node !== id) { this.openSheet(html + '', true); $('sheet-body').dataset.node = id; }
     else $('sheet-body').innerHTML = html;
     $('node-buy')?.addEventListener('click', () => {
-      const r = this.game.buySkill(id);
+      const pv = previewPurchase(this.game.state, id);
+      if (pv && pv.canBuy && pv.needsConfirm) { this.confirmCorePurchase(id, pv.rank); return; }
+      const r = this.game.buySkill(id, pv?.rank);
       if (!r.ok) this.toast('Cannot buy: ' + r.reason);
       else this.toast(`${n.name} rank ${r.rank}`);
       this.refreshTree();
+    });
+  }
+
+  /** Confirmation for permanent purchases costing more than 10 % of the available Cores. Revalidated on confirm. */
+  private confirmCorePurchase(id: string, expectedRank: number) {
+    const pv = previewPurchase(this.game.state, id)!;
+    const n = NODE_BY_ID[id];
+    const x = (v: number) => `${formatNumber(v)}×`;
+    const pct = (v: number) => `${formatNumber(v * 100)}%`;
+    this.modal(`
+      <h3>Confirm Core Purchase</h3>
+      <p><b>${n.name} — Rank ${pv.nextRank}</b></p>
+      <p>Cost: <b>${formatNumber(pv.cost)} Core${pv.cost === 1 ? '' : 's'}</b></p>
+      <p>This purchase will consume <b>${pct(pv.fraction)}</b> of your available Cores.</p>
+      <div class="kv">
+        <span>Available Cores</span><span>${formatNumber(pv.available)} → ${formatNumber(pv.remaining)}</span>
+        <span>Passive income bonus</span><span>+${pct(pv.multBefore - 1)} → +${pct(pv.multAfter - 1)}</span>
+        <span>Passive multiplier</span><span>${x(pv.multBefore)} → ${x(pv.multAfter)} (−${pct(pv.passiveReduction)} of the passive bonus)</span>
+        <span>Permanent benefit</span><span>${pv.effectNow} → ${pv.effectNext}</span>
+        <span>Applies</span><span>${pv.timing === 'nextRun' ? 'after your next Rebirth' : 'immediately'}</span>
+      </div>
+      <p class="note" style="padding:0 0 8px;text-align:left">The passive bonus only counts Cores you keep. The upgrade's own effect is not netted into those figures. Purchases are permanent: no refunds or respec.</p>
+      <div class="btns"><button class="btn" id="cp-cancel" style="flex:1">Cancel</button><button class="btn primary" id="cp-ok" style="flex:1">Confirm Purchase</button></div>`,
+    (root) => {
+      root.querySelector('#cp-cancel')!.addEventListener('click', () => this.closeModal());
+      const ok = root.querySelector('#cp-ok') as HTMLButtonElement;
+      ok.addEventListener('click', () => {
+        if (ok.disabled) return;
+        ok.disabled = true; // repeated taps cannot buy twice (also bound to the displayed rank)
+        this.closeModal();
+        const r = this.game.buySkill(id, expectedRank);
+        this.toast(r.ok ? `${n.name} rank ${r.rank}` : r.reason === 'stale' ? 'Purchase no longer applies (already bought)' : 'Cannot buy: ' + r.reason);
+        this.refreshTree();
+      });
     });
   }
 
@@ -414,6 +450,17 @@ export class UI {
     this.refreshMerge();
   }
 
+  /** one-time, dismissible first-merge hint (shown only when a pair exists AND a merge is affordable) */
+  private maybeMergeTip(ready: boolean) {
+    const f = this.game.state.flags;
+    const tip = $('tip');
+    if (f.mergeTutorialSeen || !ready) { if (f.mergeTutorialSeen) tip.classList.add('hidden'); return; }
+    if (!tip.classList.contains('hidden')) return;
+    $('tip-text').textContent = 'Merge two matching balls into a more valuable ball. Higher-tier balls earn more cash with every pad hit.';
+    tip.classList.remove('hidden');
+    $('tip-ok').onclick = () => { f.mergeTutorialSeen = true; tip.classList.add('hidden'); this.game.persist(); };
+  }
+
   private refreshMerge() {
     const s = this.game.state;
     const plan = planMerge(s);
@@ -426,8 +473,9 @@ export class UI {
       b.style.removeProperty('--tier'); b.title = 'Two balls of the same tier are required';
       return;
     }
+    this.maybeMergeTip(plan.kind === 'ready');
     const from = tierDef(plan.tier), to = tierDef(plan.tier + 1);
-    title.textContent = `Merge T${plan.tier}→T${plan.tier + 1}`;
+    title.textContent = 'Merge'; // the resulting tier is shown by the merge effect and the tooltip, not the label
     b.title = `${from.name} + ${from.name} → ${to.name} · merge #${s.runMergeCount + 1} this run · every merge costs the same at a given time; each one raises the next price ×${CONFIG.merge.costGrowth}`;
     b.style.setProperty('--tier', to.glow);
     this.setAct('btn-merge', formatMoney(plan.cost), plan.kind === 'ready', true);

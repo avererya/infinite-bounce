@@ -50,6 +50,13 @@ export const MIGRATIONS: Record<number, Migration> = {
   },
 };
 
+MIGRATIONS[4] = (old) => {
+  // v4 (v0.2.2) -> v5 (v0.2.3): one-time UI flags. Anyone who has already merged (or Rebirthed) has learned merging: no tutorial.
+  if (!old || typeof old !== 'object') return old;
+  const merged = (old.lifetime && Number(old.lifetime.merges) > 0) || (old.meta && Number(old.meta.prestiges) > 0);
+  return { ...old, flags: { mergeTutorialSeen: !!merged } };
+};
+
 const num = (x: unknown, d: number, min = 0, max = Number.MAX_VALUE): number =>
   typeof x === 'number' && Number.isFinite(x) ? Math.min(max, Math.max(min, x)) : d;
 const int = (x: unknown, d: number, min = 0, max = 1e9): number => Math.floor(num(x, d, min, max));
@@ -179,6 +186,7 @@ export function sanitizeState(raw: any, now = Date.now()): GameState {
     lastOfflineClaim: num(raw.lastOfflineClaim, 0, 0, 1e15),
     settings,
     meta,
+    flags: { mergeTutorialSeen: !!(raw.flags && raw.flags.mergeTutorialSeen) },
   };
 }
 

@@ -14,8 +14,8 @@ const { baseCost, costGrowth } = CONFIG.merge;
 describe('cumulative merge pricing', () => {
   it('initial merge costs the configured base cost with a zero run counter', () => {
     expect(newState().runMergeCount).toBe(0);
-    expect(baseCost).toBe(250);
-    expect(costGrowth).toBe(1.35);
+    expect(baseCost).toBe(50);
+    expect(costGrowth).toBe(1.45);
     expect(mergeCost(0)).toBe(baseCost);
     expect(nextMergeCost(newState())).toBe(baseCost);
   });

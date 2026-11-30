@@ -161,13 +161,15 @@ describe('performPrestige', () => {
 });
 
 describe('Cores as a currency', () => {
-  it('lifetime Cores give +1% each and spending never lowers it', () => {
+  it('available Cores give +1% each and spending lowers it immediately', () => {
     const s = post(20);
     expect(coreIncomeMultiplier(s.meta)).toBeCloseTo(1.2, 9);
     buySkill(s, 'inc_ball'); buySkill(s, 'eng_cap');
     expect(s.meta.cores).toBe(18);
-    expect(coreIncomeMultiplier(s.meta)).toBeCloseTo(1.2, 9);
-    expect(getModifiers(s).coreIncome).toBeCloseTo(1.2, 9);
+    expect(coreIncomeMultiplier(s.meta)).toBeCloseTo(1.18, 9);
+    expect(getModifiers(s).coreIncome).toBeCloseTo(1.18, 9);
+    s.meta.lifetimeCoresEarned = 1e9; // career statistic only
+    expect(coreIncomeMultiplier(s.meta)).toBeCloseTo(1.18, 9);
   });
   it('purchases cannot overspend', () => {
     const s = post(0);
@@ -210,7 +212,7 @@ describe('skill tree', () => {
   });
   it('permanent categories stack additively inside and multiplicatively across', () => {
     const s = post(0, { inc_ball: 5, inc_pad: 4, inc_global: 2 });
-    s.meta.lifetimeCoresEarned = 100; // +100% passive
+    s.meta.cores = 100; // +100% passive
     const fx = skillEffects(s.meta);
     expect(fx.ballValueMult).toBeCloseTo(1 + 5 * 0.2, 9);
     expect(fx.padIncomeMult).toBeCloseTo(1 + 4 * 0.15, 9);

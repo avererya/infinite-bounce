@@ -101,7 +101,7 @@ export function performPrestige(s: GameState, now: number, expectedPrestiges?: n
   const threshold = currentThreshold(s);
 
   // 1-4: award
-  m.cores += cores;
+  m.cores += cores; // passive bonus follows the AVAILABLE balance
   m.lifetimeCoresEarned += cores;
   m.prestiges += 1;
   m.currentThreshold = prestigeThresholdFor(m.prestiges); // the new schedule applies to the NEXT run
