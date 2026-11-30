@@ -48,9 +48,9 @@ Living design document: confirmed decisions, implementation decisions/deviations
 All values live in `src/core/config.ts`.
 
 ### Formulas
-* Ball cost: `18 × 1.25^(ballsPurchasedThisRun)` (v0.2.1)
+* Ball cost: `24 × 1.3^(ballsPurchasedThisRun)` (v0.2.2)
 * Merge cost (any tier, v0.2.1): `ceil(250 × 1.35^runMergeCount × (1 − Merge Discount))` → $250, $338, $456, … (`CONFIG.merge`); counter resets on Rebirth. See `docs/ECONOMY.md` for the full v0.2.1 economy and simulation results (the numbers below are the superseded v0.1.1 economy).
-* Pad cost (n-th additional pad): `150 × 5.5^(n−1)` (v0.2.1)
+* Pad cost (n-th additional pad): `150 × 6.5^(n−1)` (v0.2.2)
 * Pad upgrade (level L→L+1): `1500 × 25^(L−1)` (v0.2.1); pad multiplier `2^(L−1)`
 * Regular upgrade cost at level L: `baseCost × growth^L`
 
@@ -105,7 +105,7 @@ Caveats: the simulator assumes instant purchases and the measured average hit mo
 
 ## 5. Physics notes
 * World 400×620 logical px, hexagonal chamber, thick static wall bodies (60 px) so fast balls cannot tunnel; pads are thin static rectangles protruding 3 px.
-* Fixed 120 Hz step (accumulator, max 8 steps/frame, backlog dropped instead of spiralling), gravity 700 px/s², ball radius 8, speed clamp 1050 px/s.
+* Fixed 120 Hz step (accumulator, max 8 steps/frame, backlog dropped instead of spiralling), gravity 700 px/s², ball radius 8, pad kick 300, speed clamp 800 px/s (v0.2.2; comparison in `docs/physics-comparison.txt`), cross-pad payout cooldown 0.05 s.
 * Ball restitution 0.92 ± 0.03, walls 0.8, pads 0.95. Matter velocities are px per 1/60 s.
 * Trails are ring buffers recorded once per frame; glow uses cached per-tier sprites with additive blending (no per-frame `shadowBlur` on balls).
 
@@ -130,3 +130,9 @@ Overdrive (2× income), Hyper Bounce (more bounce energy), Jackpot (higher crit 
 
 ### Expansion ideas
 Additional chamber shapes/sizes, specialised pads, collectible machines, special ball types, equipment collections, achievements, further prestige layers, expanded tree branches.
+
+## v0.2.2 — pads, thresholds and permanent pricing
+* **Pad slots (11, bottom-up, no ceiling pads):** 1 bottom centre · 2 lowest right angled · 3 lowest left angled · 4 upper right angled · 5 upper left angled · 6 lowest right vertical · 7 lowest left vertical · 8 middle right · 9 middle left · 10 upper right · 11 upper left (`src/physics/geometry.ts`). Starting Pads (Head Start) activates the same order. Existing saves keep `padLevels[i]` for slot `i`, i.e. the N pads they own occupy the first N slots of the new order with their levels.
+* **Rebirth threshold:** `ceil(10,000,000 × 1.02^completedRebirths)`, stored in `meta.currentThreshold` for the active run. Reward `floor(5 × sqrt(runEarnings / currentThreshold) × (1 + 0.1 × Core Rewards rank))`; passive `1 + 0.01 × lifetimeCores`.
+* **Permanent pricing:** nodes may carry explicit per-rank prices (`costs`); otherwise `ceil(base × 1.85^rank)`. Starting Tier 50/250/1,250, Starting Pad Level 75/375/1,875. `meta.nodeSpent` records what was actually paid per node (v3 saves were back-filled with the old 1.5 formula).
+* Open design concerns with data: `docs/ECONOMY.md` ("Remaining concerns").

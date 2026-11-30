@@ -1,84 +1,403 @@
-# Prestige simulation (v0.2.0)
+# Prestige simulation (v0.2.2)
 
-Simulated, perfect-reaction buyer, measured hit-rate model, 10 h per campaign, threshold $7.5M. **Simulated, not measured from players.**
+Simulated, perfect-reaction continuously-active buyer, measured hit-rate model, up to 200 Rebirths per campaign, base threshold 10M. **Simulated, not measured from players.** Extrapolations beyond what a human would play are labelled as such.
 
 ## Tree cost (Cores)
 
-| Branch | Total Core cost to max |
+| Branch | Total Cores to max |
 |---|---|
-| Income | 6.49K |
-| Head Start | 984 |
-| Engineering | 5.58K |
-| Idle | 597 |
-| **Whole tree** | **13.65K** |
+| Income | 31.45K |
+| Head Start | 6.82K |
+| Engineering | 26.7K |
+| Idle | 2.46K |
+| **Whole tree** | **67.44K** |
 
-## Time to first threshold under permanent progression (balanced buyer)
+## Head Start evaluation (balanced buyer; time to the first threshold with ONE Head Start node maxed, prerequisites included)
 
-- no skills: 1h 45m (start: 1 balls tier 1, 1 pads lvl 1, $0)
-- max Head Start only: 3m 38s (start: 11 balls tier 4, 6 pads lvl 4, $1K)
-- whole tree maxed: 5s (start: 11 balls tier 4, 6 pads lvl 4, $1K)
-- whole tree maxed + 1e6 lifetime Cores: 1s (start: 11 balls tier 4, 6 pads lvl 4, $1K)
+| node | ranks | total Cores | time to threshold |
+|---|---|---|---|
+| (no skills) | - | 0 | 1h 35m |
+| Starting Cash maxed (+ earlier nodes at rank 1) | hs_cash:10 | 556 | 1h 28m |
+| Starting Balls maxed (+ earlier nodes at rank 1) | hs_balls:10 | 1.66K | 1h 15m |
+| Starting Pads maxed (+ earlier nodes at rank 1) | hs_pads:5 | 128 | 1h 13m |
+| Starting Tier maxed (+ earlier nodes at rank 1) | hs_tier:3 | 1.56K | 33m 14s |
+| Starting Pad Level maxed (+ earlier nodes at rank 1) | hs_padlvl:3 | 2.38K | 43m 17s |
+| Free Upgrades maxed (+ earlier nodes at rank 1) | hs_free:5 | 744 | 38m 4s |
 
-## Campaign overview
+## Config A: old Head Start prices, fixed threshold
 
-| purchase | skills | prestige policy | #1 at | prestiges | lifetime Cores at end | passive mult | ranks | final $/s |
+### balanced buyer · balanced skills · immediate Rebirth
+
+| Rebirth | run time | threshold | Cores | Cores/min | lifetime Cores | passive × | ranks | tree % |
 |---|---|---|---|---|---|---|---|---|
-| balanced | balanced | immediate | 1h 45m | 11 | 55 | x1.55 | 20 | $2.19K |
-| merge | balanced | immediate | 2h 11m | 6 | 30 | x1.3 | 14 | $99.9 |
-| balls | balanced | immediate | 2h 1m | 7 | 35 | x1.35 | 15 | $5.03K |
-| pads | balanced | immediate | 1h 47m | 10 | 50 | x1.5 | 19 | $7.5K |
-| padlevels | balanced | immediate | 1h 42m | 12 | 60 | x1.6 | 21 | $687 |
-| balanced | income | immediate | 1h 45m | 16 | 80 | x1.8 | 13 | $12.96K |
-| balanced | headstart | immediate | 1h 45m | 6 | 30 | x1.3 | 8 | $2.64K |
-| balanced | engineering | immediate | 1h 45m | 6 | 30 | x1.3 | 8 | $1.08K |
-| balanced | idle | immediate | 1h 45m | 6 | 30 | x1.3 | 7 | $874 |
-| balanced | balanced | x2 | 2h 54m | 7 | 70 | x1.7 | 23 | $3.26K |
-| balanced | balanced | x5 | 5h 24m | 3 | 75 | x1.75 | 24 | $28K |
-| balanced | balanced | rate | 1h 54m | 9 | 45 | x1.45 | 18 | $7.34K |
+| #1 | 1h 34m | $10M | 5 | 0.05 | 5 | ×1.05 | 4 | 0.0% |
+| #2 | 1h 15m | $10M | 5 | 0.07 | 10 | ×1.1 | 7 | 0.0% |
+| #5 | 47m 21s | $10M | 5 | 0.11 | 25 | ×1.25 | 12 | 0.0% |
+| #10 | 32m 35s | $10M | 5 | 0.15 | 50 | ×1.5 | 18 | 0.1% |
+| #25 | 17m 32s | $10M | 5 | 0.29 | 125 | ×2.25 | 29 | 0.2% |
+| #50 | 6m 55s | $10M | 5 | 0.72 | 250 | ×3.5 | 40 | 0.4% |
+| #60 | 4m 54s | $10M | 5 | 1.02 | 300 | ×4 | 44 | 0.4% |
+| #100 | 1m 26s | $10M | 5 | 3.49 | 500 | ×6 | 55 | 0.7% |
+| #200 | 17s | $10M | 5 | 17.6 | 1K | ×11 | 73 | 1.5% |
 
-## Snapshots (balanced buyer, balanced skills)
+### merge-first buyer · balanced skills · immediate
 
-### prestige policy: immediate
+| Rebirth | run time | threshold | Cores | Cores/min | lifetime Cores | passive × | ranks | tree % |
+|---|---|---|---|---|---|---|---|---|
+| #1 | 2h 5m | $10M | 5 | 0.04 | 5 | ×1.05 | 4 | 0.0% |
+| #2 | 1h 45m | $10M | 5 | 0.05 | 10 | ×1.1 | 7 | 0.0% |
+| #5 | 1h 21m | $10M | 5 | 0.06 | 25 | ×1.25 | 12 | 0.0% |
+| #10 | 1h 6m | $10M | 5 | 0.07 | 50 | ×1.5 | 18 | 0.1% |
+| #25 | 48m 21s | $10M | 5 | 0.1 | 125 | ×2.25 | 29 | 0.2% |
+| #50 | 31m 55s | $10M | 5 | 0.16 | 250 | ×3.5 | 40 | 0.4% |
+| #60 | 27m 49s | $10M | 5 | 0.18 | 300 | ×4 | 44 | 0.4% |
+| #100 | 11m 43s | $10M | 5 | 0.43 | 500 | ×6 | 55 | 0.7% |
+| #200 | 35s | $10M | 5 | 8.57 | 1K | ×11 | 73 | 1.5% |
 
-| snapshot | at | prestiges | run time | Cores (run) | Cores/min | lifetime Cores | mult | ranks | start $/s | active $/s | offline max |
-|---|---|---|---|---|---|---|---|---|---|---|---|
-| 1 h cumulative | 1h 0m | 0 | - | - | - | 0 | x1 | 0 | $0.39 | $1.6K | $11.49M |
-| prestige #1 | 1h 45m | 1 | 1h 45m | 5 | 0.05 | 5 | x1.05 | 4 | $0.49 | $0.49 | $3.85K |
-| 5 h cumulative | 5h 0m | 3 | 1h 8m | 5 | 0.07 | 15 | x1.15 | 9 | $0.71 | $4.24K | $36.62M |
-| prestige #5 | 6h 0m | 5 | 46m 43s | 5 | 0.11 | 25 | x1.25 | 12 | $0.89 | $0.89 | $7.66K |
-| prestige #10 | 9h 16m | 10 | 33m 31s | 5 | 0.15 | 50 | x1.5 | 19 | $2.01 | $2.01 | $28.24K |
-| 10 h cumulative | 10h 0m | 11 | 32m 10s | 5 | 0.16 | 55 | x1.55 | 20 | $2.08 | $2.19K | $33.06M |
+### balls-first buyer · balanced skills · immediate
 
-### prestige policy: x2
+| Rebirth | run time | threshold | Cores | Cores/min | lifetime Cores | passive × | ranks | tree % |
+|---|---|---|---|---|---|---|---|---|
+| #1 | 1h 52m | $10M | 5 | 0.04 | 5 | ×1.05 | 4 | 0.0% |
+| #2 | 1h 31m | $10M | 5 | 0.05 | 10 | ×1.1 | 7 | 0.0% |
+| #5 | 1h 2m | $10M | 5 | 0.08 | 25 | ×1.25 | 12 | 0.0% |
+| #10 | 49m 4s | $10M | 5 | 0.1 | 50 | ×1.5 | 18 | 0.1% |
+| #25 | 32m 1s | $10M | 5 | 0.16 | 125 | ×2.25 | 29 | 0.2% |
+| #50 | 20m 8s | $10M | 5 | 0.25 | 250 | ×3.5 | 40 | 0.4% |
+| #60 | 18m 10s | $10M | 5 | 0.28 | 300 | ×4 | 44 | 0.4% |
+| #100 | 8m 44s | $10M | 5 | 0.57 | 500 | ×6 | 55 | 0.7% |
+| #200 | 45s | $10M | 5 | 6.67 | 1K | ×11 | 73 | 1.5% |
 
-| snapshot | at | prestiges | run time | Cores (run) | Cores/min | lifetime Cores | mult | ranks | start $/s | active $/s | offline max |
-|---|---|---|---|---|---|---|---|---|---|---|---|
-| 1 h cumulative | 1h 0m | 0 | - | - | - | 0 | x1 | 0 | $0.39 | $1.6K | $11.49M |
-| prestige #1 | 2h 54m | 1 | 2h 54m | 10 | 0.06 | 10 | x1.1 | 7 | $0.59 | $0.59 | $4.7K |
-| 5 h cumulative | 5h 0m | 2 | 1h 54m | 10 | 0.09 | 20 | x1.2 | 10 | $0.85 | $285 | $2.47M |
-| prestige #5 | 8h 12m | 5 | 57m 0s | 10 | 0.18 | 50 | x1.5 | 19 | $2.01 | $2.01 | $28.24K |
-| 10 h cumulative | 10h 0m | 7 | 43m 38s | 10 | 0.23 | 70 | x1.7 | 23 | $2.6 | $3.26K | $49.36M |
+### pads-first buyer · balanced skills · immediate
 
-### prestige policy: x5
+| Rebirth | run time | threshold | Cores | Cores/min | lifetime Cores | passive × | ranks | tree % |
+|---|---|---|---|---|---|---|---|---|
+| #1 | 1h 37m | $10M | 5 | 0.05 | 5 | ×1.05 | 4 | 0.0% |
+| #2 | 1h 17m | $10M | 5 | 0.06 | 10 | ×1.1 | 7 | 0.0% |
+| #5 | 48m 53s | $10M | 5 | 0.1 | 25 | ×1.25 | 12 | 0.0% |
+| #10 | 33m 35s | $10M | 5 | 0.15 | 50 | ×1.5 | 18 | 0.1% |
+| #25 | 17m 31s | $10M | 5 | 0.29 | 125 | ×2.25 | 29 | 0.2% |
+| #50 | 6m 39s | $10M | 5 | 0.75 | 250 | ×3.5 | 40 | 0.4% |
+| #60 | 5m 51s | $10M | 5 | 0.85 | 300 | ×4 | 44 | 0.4% |
+| #100 | 2m 50s | $10M | 5 | 1.76 | 500 | ×6 | 55 | 0.7% |
+| #200 | 1m 2s | $10M | 5 | 4.84 | 1K | ×11 | 73 | 1.5% |
 
-| snapshot | at | prestiges | run time | Cores (run) | Cores/min | lifetime Cores | mult | ranks | start $/s | active $/s | offline max |
-|---|---|---|---|---|---|---|---|---|---|---|---|
-| 1 h cumulative | 1h 0m | 0 | - | - | - | 0 | x1 | 0 | $0.39 | $1.6K | $11.49M |
-| 5 h cumulative | 5h 0m | 0 | - | - | - | 0 | x1 | 0 | $0.39 | $19.2K | $138.26M |
-| prestige #1 | 5h 24m | 1 | 5h 24m | 25 | 0.08 | 25 | x1.25 | 12 | $0.89 | $0.89 | $7.66K |
-| 10 h cumulative | 10h 0m | 3 | 1h 40m | 25 | 0.25 | 75 | x1.75 | 24 | $2.68 | $28K | $423.32M |
+### padlevels-first buyer · balanced skills · immediate
 
-### prestige policy: rate
+| Rebirth | run time | threshold | Cores | Cores/min | lifetime Cores | passive × | ranks | tree % |
+|---|---|---|---|---|---|---|---|---|
+| #1 | 1h 35m | $10M | 5 | 0.05 | 5 | ×1.05 | 4 | 0.0% |
+| #2 | 1h 15m | $10M | 5 | 0.07 | 10 | ×1.1 | 7 | 0.0% |
+| #5 | 45m 56s | $10M | 5 | 0.11 | 25 | ×1.25 | 12 | 0.0% |
+| #10 | 30m 53s | $10M | 5 | 0.16 | 50 | ×1.5 | 18 | 0.1% |
+| #25 | 15m 53s | $10M | 5 | 0.31 | 125 | ×2.25 | 29 | 0.2% |
+| #50 | 7m 45s | $10M | 5 | 0.65 | 250 | ×3.5 | 40 | 0.4% |
+| #60 | 6m 16s | $10M | 5 | 0.8 | 300 | ×4 | 44 | 0.4% |
+| #100 | 2m 51s | $10M | 5 | 1.75 | 500 | ×6 | 55 | 0.7% |
+| #200 | 59s | $10M | 5 | 5.08 | 1K | ×11 | 73 | 1.5% |
 
-| snapshot | at | prestiges | run time | Cores (run) | Cores/min | lifetime Cores | mult | ranks | start $/s | active $/s | offline max |
-|---|---|---|---|---|---|---|---|---|---|---|---|
-| 1 h cumulative | 1h 0m | 0 | - | - | - | 0 | x1 | 0 | $0.39 | $1.6K | $11.49M |
-| prestige #1 | 1h 54m | 1 | 1h 54m | 5 | 0.04 | 5 | x1.05 | 4 | $0.49 | $0.49 | $3.85K |
-| 5 h cumulative | 5h 0m | 3 | 1h 14m | 5 | 0.07 | 15 | x1.15 | 9 | $0.71 | $617 | $5.33M |
-| prestige #5 | 6h 32m | 5 | 51m 0s | 5 | 0.1 | 25 | x1.25 | 12 | $0.89 | $0.89 | $7.66K |
-| 10 h cumulative | 10h 0m | 9 | 38m 10s | 5 | 0.13 | 45 | x1.45 | 18 | $1.94 | $7.34K | $103.03M |
+### balanced buyer · income skills · immediate
 
-## Short-run farming
+| Rebirth | run time | threshold | Cores | Cores/min | lifetime Cores | passive × | ranks | tree % |
+|---|---|---|---|---|---|---|---|---|
+| #1 | 1h 34m | $10M | 5 | 0.05 | 5 | ×1.05 | 2 | 0.0% |
+| #2 | 1h 4m | $10M | 5 | 0.08 | 10 | ×1.1 | 4 | 0.0% |
+| #5 | 42m 36s | $10M | 5 | 0.12 | 25 | ×1.25 | 6 | 0.0% |
+| #10 | 27m 55s | $10M | 5 | 0.18 | 50 | ×1.5 | 9 | 0.1% |
+| #25 | 12m 21s | $10M | 5 | 0.4 | 125 | ×2.25 | 14 | 0.2% |
+| #50 | 5m 45s | $10M | 5 | 0.87 | 250 | ×3.5 | 19 | 0.4% |
+| #60 | 4m 57s | $10M | 5 | 1.01 | 300 | ×4 | 20 | 0.4% |
+| #100 | 2m 28s | $10M | 6 | 2.43 | 521 | ×6.21 | 25 | 0.7% |
+| #200 | 56s | $10M | 6 | 6.43 | 1.12K | ×12.2 | 32 | 1.6% |
 
-Immediate prestiging (balanced/balanced): 11 runs, first 1h 45m, shortest 32m 10s, Cores/min first 0.05 -> best 0.16.
+### balanced buyer · headstart skills · immediate
+
+| Rebirth | run time | threshold | Cores | Cores/min | lifetime Cores | passive × | ranks | tree % |
+|---|---|---|---|---|---|---|---|---|
+| #1 | 1h 34m | $10M | 5 | 0.05 | 5 | ×1.05 | 2 | 0.0% |
+| #2 | 1h 30m | $10M | 5 | 0.06 | 10 | ×1.1 | 4 | 0.0% |
+| #5 | 1h 12m | $10M | 5 | 0.07 | 25 | ×1.25 | 6 | 0.0% |
+| #10 | 56m 32s | $10M | 5 | 0.09 | 50 | ×1.5 | 9 | 0.1% |
+| #25 | 24m 10s | $10M | 5 | 0.21 | 125 | ×2.25 | 14 | 0.2% |
+| #50 | 7m 30s | $10M | 5 | 0.67 | 250 | ×3.5 | 19 | 0.4% |
+| #60 | 4m 54s | $10M | 5 | 1.02 | 300 | ×4 | 20 | 0.4% |
+| #100 | 1m 16s | $10M | 5 | 3.95 | 500 | ×6 | 24 | 0.7% |
+| #200 | 38s | $10M | 5 | 7.89 | 1K | ×11 | 29 | 1.3% |
+
+### balanced buyer · engineering skills · immediate
+
+| Rebirth | run time | threshold | Cores | Cores/min | lifetime Cores | passive × | ranks | tree % |
+|---|---|---|---|---|---|---|---|---|
+| #1 | 1h 34m | $10M | 5 | 0.05 | 5 | ×1.05 | 2 | 0.0% |
+| #2 | 1h 30m | $10M | 5 | 0.06 | 10 | ×1.1 | 4 | 0.0% |
+| #5 | 1h 19m | $10M | 5 | 0.06 | 25 | ×1.25 | 6 | 0.0% |
+| #10 | 1h 3m | $10M | 5 | 0.08 | 50 | ×1.5 | 9 | 0.1% |
+| #25 | 40m 23s | $10M | 5 | 0.12 | 125 | ×2.25 | 14 | 0.2% |
+| #50 | 25m 27s | $10M | 5 | 0.2 | 250 | ×3.5 | 19 | 0.4% |
+| #60 | 22m 2s | $10M | 5 | 0.23 | 300 | ×4 | 20 | 0.4% |
+| #100 | 15m 0s | $10M | 5 | 0.33 | 500 | ×6 | 24 | 0.7% |
+| #200 | 8m 22s | $10M | 5 | 0.6 | 1K | ×11 | 29 | 1.4% |
+
+### balanced buyer · idle skills · immediate
+
+| Rebirth | run time | threshold | Cores | Cores/min | lifetime Cores | passive × | ranks | tree % |
+|---|---|---|---|---|---|---|---|---|
+| #1 | 1h 34m | $10M | 5 | 0.05 | 5 | ×1.05 | 2 | 0.0% |
+| #2 | 1h 30m | $10M | 5 | 0.06 | 10 | ×1.1 | 4 | 0.0% |
+| #5 | 1h 19m | $10M | 5 | 0.06 | 25 | ×1.25 | 6 | 0.0% |
+| #10 | 1h 5m | $10M | 5 | 0.08 | 50 | ×1.5 | 8 | 0.1% |
+| #25 | 43m 20s | $10M | 5 | 0.12 | 125 | ×2.25 | 12 | 0.2% |
+| #50 | 28m 30s | $10M | 5 | 0.18 | 250 | ×3.5 | 15 | 0.3% |
+| #60 | 25m 4s | $10M | 5 | 0.2 | 300 | ×4 | 16 | 0.4% |
+| #100 | 17m 22s | $10M | 5 | 0.29 | 500 | ×6 | 18 | 0.6% |
+| #200 | 10m 4s | $10M | 5 | 0.5 | 1K | ×11 | 21 | 1.2% |
+
+### balanced buyer · balanced skills · prestige policy x2
+
+| Rebirth | run time | threshold | Cores | Cores/min | lifetime Cores | passive × | ranks | tree % |
+|---|---|---|---|---|---|---|---|---|
+| #1 | 2h 17m | $10M | 10 | 0.07 | 10 | ×1.1 | 7 | 0.0% |
+| #2 | 1h 29m | $10M | 10 | 0.11 | 20 | ×1.2 | 10 | 0.0% |
+| #5 | 50m 46s | $10M | 10 | 0.2 | 50 | ×1.5 | 18 | 0.1% |
+| #10 | 29m 1s | $10M | 10 | 0.34 | 100 | ×2 | 26 | 0.1% |
+| #25 | 9m 49s | $10M | 10 | 1.02 | 250 | ×3.5 | 40 | 0.4% |
+| #50 | 2m 26s | $10M | 10 | 4.11 | 500 | ×6 | 55 | 0.7% |
+| #60 | 1m 54s | $10M | 10 | 5.26 | 600 | ×7 | 60 | 0.9% |
+| #100 | 28s | $10M | 10 | 21.4 | 1K | ×11 | 73 | 1.5% |
+
+### balanced buyer · balanced skills · prestige policy x5
+
+| Rebirth | run time | threshold | Cores | Cores/min | lifetime Cores | passive × | ranks | tree % |
+|---|---|---|---|---|---|---|---|---|
+| #1 | 4h 6m | $10M | 25 | 0.1 | 25 | ×1.25 | 12 | 0.0% |
+| #2 | 2h 1m | $10M | 25 | 0.21 | 50 | ×1.5 | 18 | 0.1% |
+| #5 | 49m 4s | $10M | 25 | 0.51 | 125 | ×2.25 | 29 | 0.2% |
+| #10 | 20m 55s | $10M | 25 | 1.2 | 250 | ×3.5 | 40 | 0.4% |
+| #25 | 3m 40s | $10M | 25 | 6.82 | 625 | ×7.25 | 61 | 0.9% |
+| #50 | 33s | $10M | 25 | 45.5 | 1.25K | ×13.5 | 79 | 1.8% |
+| #60 | 27s | $10M | 30 | 66.7 | 1.55K | ×16.5 | 85 | 2.2% |
+| #100 | 9s | $10M | 32 | 213 | 2.77K | ×28.7 | 102 | 4.0% |
+
+### balanced buyer · balanced skills · prestige policy rate
+
+| Rebirth | run time | threshold | Cores | Cores/min | lifetime Cores | passive × | ranks | tree % |
+|---|---|---|---|---|---|---|---|---|
+| #1 | 1h 43m | $10M | 5 | 0.05 | 5 | ×1.05 | 4 | 0.0% |
+| #2 | 1h 22m | $10M | 5 | 0.06 | 10 | ×1.1 | 7 | 0.0% |
+| #5 | 51m 40s | $10M | 5 | 0.1 | 25 | ×1.25 | 12 | 0.0% |
+| #10 | 35m 40s | $10M | 5 | 0.14 | 50 | ×1.5 | 18 | 0.1% |
+| #25 | 19m 20s | $10M | 5 | 0.26 | 125 | ×2.25 | 29 | 0.2% |
+| #50 | 30s | $10M | 198 | 396 | 4.49K | ×45.9 | 116 | 6.5% |
+| #60 | 6m 40s | $10M | 10.07K | 1.51K | 19.74K | ×198 | 153 | 27.9% |
+| #100 | 30s | $10M | 288.56K | 577.12K | 4.18M | ×41.82K | 171 | 94.5% |
+
+## Config B: new Head Start prices only
+
+### balanced buyer · balanced skills · immediate Rebirth
+
+| Rebirth | run time | threshold | Cores | Cores/min | lifetime Cores | passive × | ranks | tree % |
+|---|---|---|---|---|---|---|---|---|
+| #1 | 1h 34m | $10M | 5 | 0.05 | 5 | ×1.05 | 4 | 0.0% |
+| #2 | 1h 15m | $10M | 5 | 0.07 | 10 | ×1.1 | 7 | 0.0% |
+| #5 | 47m 21s | $10M | 5 | 0.11 | 25 | ×1.25 | 12 | 0.0% |
+| #10 | 32m 35s | $10M | 5 | 0.15 | 50 | ×1.5 | 18 | 0.1% |
+| #25 | 17m 32s | $10M | 5 | 0.29 | 125 | ×2.25 | 29 | 0.2% |
+| #50 | 8m 39s | $10M | 5 | 0.58 | 250 | ×3.5 | 40 | 0.4% |
+| #60 | 6m 12s | $10M | 5 | 0.81 | 300 | ×4 | 44 | 0.4% |
+| #100 | 3m 24s | $10M | 5 | 1.47 | 500 | ×6 | 54 | 0.7% |
+| #200 | 1m 52s | $10M | 5 | 2.68 | 1K | ×11 | 70 | 1.4% |
+
+## Config C: growing threshold only
+
+### balanced buyer · balanced skills · immediate Rebirth
+
+| Rebirth | run time | threshold | Cores | Cores/min | lifetime Cores | passive × | ranks | tree % |
+|---|---|---|---|---|---|---|---|---|
+| #1 | 1h 34m | $10M | 5 | 0.05 | 5 | ×1.05 | 4 | 0.0% |
+| #2 | 1h 16m | $10.2M | 5 | 0.07 | 10 | ×1.1 | 7 | 0.0% |
+| #5 | 48m 43s | $10.82M | 5 | 0.1 | 25 | ×1.25 | 12 | 0.0% |
+| #10 | 34m 42s | $11.95M | 5 | 0.14 | 50 | ×1.5 | 18 | 0.1% |
+| #25 | 20m 12s | $16.08M | 5 | 0.25 | 125 | ×2.25 | 29 | 0.2% |
+| #50 | 8m 41s | $26.39M | 5 | 0.58 | 250 | ×3.5 | 40 | 0.4% |
+| #60 | 6m 29s | $32.17M | 5 | 0.77 | 300 | ×4 | 44 | 0.4% |
+| #100 | 3m 0s | $71.03M | 5 | 1.67 | 500 | ×6 | 55 | 0.7% |
+| #200 | 1m 12s | $514.56M | 5 | 4.17 | 1K | ×11 | 73 | 1.5% |
+
+## Config D: new prices + growing threshold (shipped)
+
+### balanced buyer · balanced skills · immediate Rebirth
+
+| Rebirth | run time | threshold | Cores | Cores/min | lifetime Cores | passive × | ranks | tree % |
+|---|---|---|---|---|---|---|---|---|
+| #1 | 1h 34m | $10M | 5 | 0.05 | 5 | ×1.05 | 4 | 0.0% |
+| #2 | 1h 16m | $10.2M | 5 | 0.07 | 10 | ×1.1 | 7 | 0.0% |
+| #5 | 48m 43s | $10.82M | 5 | 0.1 | 25 | ×1.25 | 12 | 0.0% |
+| #10 | 34m 42s | $11.95M | 5 | 0.14 | 50 | ×1.5 | 18 | 0.1% |
+| #25 | 20m 12s | $16.08M | 5 | 0.25 | 125 | ×2.25 | 29 | 0.2% |
+| #50 | 11m 19s | $26.39M | 5 | 0.44 | 250 | ×3.5 | 40 | 0.4% |
+| #60 | 8m 39s | $32.17M | 5 | 0.58 | 300 | ×4 | 44 | 0.4% |
+| #100 | 5m 55s | $71.03M | 5 | 0.85 | 500 | ×6 | 54 | 0.7% |
+| #200 | 4m 35s | $514.56M | 5 | 1.09 | 1K | ×11 | 70 | 1.4% |
+
+### merge-first buyer · balanced skills · immediate
+
+| Rebirth | run time | threshold | Cores | Cores/min | lifetime Cores | passive × | ranks | tree % |
+|---|---|---|---|---|---|---|---|---|
+| #1 | 2h 5m | $10M | 5 | 0.04 | 5 | ×1.05 | 4 | 0.0% |
+| #2 | 1h 45m | $10.2M | 5 | 0.05 | 10 | ×1.1 | 7 | 0.0% |
+| #5 | 1h 23m | $10.82M | 5 | 0.06 | 25 | ×1.25 | 12 | 0.0% |
+| #10 | 1h 9m | $11.95M | 5 | 0.07 | 50 | ×1.5 | 18 | 0.1% |
+| #25 | 52m 19s | $16.08M | 5 | 0.1 | 125 | ×2.25 | 29 | 0.2% |
+| #50 | 40m 57s | $26.39M | 5 | 0.12 | 250 | ×3.5 | 40 | 0.4% |
+| #60 | 39m 19s | $32.17M | 5 | 0.13 | 300 | ×4 | 44 | 0.4% |
+| #100 | 36m 31s | $71.03M | 5 | 0.14 | 500 | ×6 | 54 | 0.7% |
+| #200 | 40m 21s | $514.56M | 5 | 0.12 | 1K | ×11 | 70 | 1.4% |
+
+### balls-first buyer · balanced skills · immediate
+
+| Rebirth | run time | threshold | Cores | Cores/min | lifetime Cores | passive × | ranks | tree % |
+|---|---|---|---|---|---|---|---|---|
+| #1 | 1h 52m | $10M | 5 | 0.04 | 5 | ×1.05 | 4 | 0.0% |
+| #2 | 1h 32m | $10.2M | 5 | 0.05 | 10 | ×1.1 | 7 | 0.0% |
+| #5 | 1h 4m | $10.82M | 5 | 0.08 | 25 | ×1.25 | 12 | 0.0% |
+| #10 | 51m 50s | $11.95M | 5 | 0.1 | 50 | ×1.5 | 18 | 0.1% |
+| #25 | 36m 17s | $16.08M | 5 | 0.14 | 125 | ×2.25 | 29 | 0.2% |
+| #50 | 28m 10s | $26.39M | 5 | 0.18 | 250 | ×3.5 | 40 | 0.4% |
+| #60 | 25m 47s | $32.17M | 5 | 0.19 | 300 | ×4 | 44 | 0.4% |
+| #100 | 22m 35s | $71.03M | 5 | 0.22 | 500 | ×6 | 54 | 0.7% |
+| #200 | 24m 47s | $514.56M | 5 | 0.2 | 1K | ×11 | 70 | 1.4% |
+
+### pads-first buyer · balanced skills · immediate
+
+| Rebirth | run time | threshold | Cores | Cores/min | lifetime Cores | passive × | ranks | tree % |
+|---|---|---|---|---|---|---|---|---|
+| #1 | 1h 37m | $10M | 5 | 0.05 | 5 | ×1.05 | 4 | 0.0% |
+| #2 | 1h 17m | $10.2M | 5 | 0.06 | 10 | ×1.1 | 7 | 0.0% |
+| #5 | 50m 23s | $10.82M | 5 | 0.1 | 25 | ×1.25 | 12 | 0.0% |
+| #10 | 36m 4s | $11.95M | 5 | 0.14 | 50 | ×1.5 | 18 | 0.1% |
+| #25 | 20m 47s | $16.08M | 5 | 0.24 | 125 | ×2.25 | 29 | 0.2% |
+| #50 | 12m 31s | $26.39M | 5 | 0.4 | 250 | ×3.5 | 40 | 0.4% |
+| #60 | 9m 2s | $32.17M | 5 | 0.55 | 300 | ×4 | 44 | 0.4% |
+| #100 | 6m 35s | $71.03M | 5 | 0.76 | 500 | ×6 | 54 | 0.7% |
+| #200 | 6m 1s | $514.56M | 5 | 0.83 | 1K | ×11 | 70 | 1.4% |
+
+### padlevels-first buyer · balanced skills · immediate
+
+| Rebirth | run time | threshold | Cores | Cores/min | lifetime Cores | passive × | ranks | tree % |
+|---|---|---|---|---|---|---|---|---|
+| #1 | 1h 35m | $10M | 5 | 0.05 | 5 | ×1.05 | 4 | 0.0% |
+| #2 | 1h 15m | $10.2M | 5 | 0.07 | 10 | ×1.1 | 7 | 0.0% |
+| #5 | 46m 58s | $10.82M | 5 | 0.11 | 25 | ×1.25 | 12 | 0.0% |
+| #10 | 32m 29s | $11.95M | 5 | 0.15 | 50 | ×1.5 | 18 | 0.1% |
+| #25 | 18m 16s | $16.08M | 5 | 0.27 | 125 | ×2.25 | 29 | 0.2% |
+| #50 | 11m 52s | $26.39M | 5 | 0.42 | 250 | ×3.5 | 40 | 0.4% |
+| #60 | 9m 4s | $32.17M | 5 | 0.55 | 300 | ×4 | 44 | 0.4% |
+| #100 | 7m 50s | $71.03M | 5 | 0.64 | 500 | ×6 | 54 | 0.7% |
+| #200 | 8m 4s | $514.56M | 5 | 0.62 | 1K | ×11 | 70 | 1.4% |
+
+### balanced buyer · income skills · immediate
+
+| Rebirth | run time | threshold | Cores | Cores/min | lifetime Cores | passive × | ranks | tree % |
+|---|---|---|---|---|---|---|---|---|
+| #1 | 1h 34m | $10M | 5 | 0.05 | 5 | ×1.05 | 2 | 0.0% |
+| #2 | 1h 4m | $10.2M | 5 | 0.08 | 10 | ×1.1 | 4 | 0.0% |
+| #5 | 43m 46s | $10.82M | 5 | 0.11 | 25 | ×1.25 | 6 | 0.0% |
+| #10 | 29m 37s | $11.95M | 5 | 0.17 | 50 | ×1.5 | 9 | 0.1% |
+| #25 | 14m 0s | $16.08M | 5 | 0.36 | 125 | ×2.25 | 14 | 0.2% |
+| #50 | 7m 21s | $26.39M | 5 | 0.68 | 250 | ×3.5 | 19 | 0.4% |
+| #60 | 6m 51s | $32.17M | 5 | 0.73 | 300 | ×4 | 20 | 0.4% |
+| #100 | 3m 58s | $71.03M | 6 | 1.51 | 521 | ×6.21 | 25 | 0.7% |
+| #200 | 2m 25s | $514.56M | 6 | 2.48 | 1.12K | ×12.2 | 32 | 1.6% |
+
+### balanced buyer · headstart skills · immediate
+
+| Rebirth | run time | threshold | Cores | Cores/min | lifetime Cores | passive × | ranks | tree % |
+|---|---|---|---|---|---|---|---|---|
+| #1 | 1h 34m | $10M | 5 | 0.05 | 5 | ×1.05 | 2 | 0.0% |
+| #2 | 1h 31m | $10.2M | 5 | 0.05 | 10 | ×1.1 | 4 | 0.0% |
+| #5 | 1h 15m | $10.82M | 5 | 0.07 | 25 | ×1.25 | 6 | 0.0% |
+| #10 | 1h 0m | $11.95M | 5 | 0.08 | 50 | ×1.5 | 9 | 0.1% |
+| #25 | 40m 47s | $16.08M | 5 | 0.12 | 125 | ×2.25 | 13 | 0.2% |
+| #50 | 28m 31s | $26.39M | 5 | 0.18 | 250 | ×3.5 | 16 | 0.3% |
+| #60 | 16m 53s | $32.17M | 5 | 0.3 | 300 | ×4 | 17 | 0.4% |
+| #100 | 13m 58s | $71.03M | 5 | 0.36 | 500 | ×6 | 20 | 0.7% |
+| #200 | 19m 13s | $514.56M | 5 | 0.26 | 1K | ×11 | 26 | 1.4% |
+
+### balanced buyer · engineering skills · immediate
+
+| Rebirth | run time | threshold | Cores | Cores/min | lifetime Cores | passive × | ranks | tree % |
+|---|---|---|---|---|---|---|---|---|
+| #1 | 1h 34m | $10M | 5 | 0.05 | 5 | ×1.05 | 2 | 0.0% |
+| #2 | 1h 31m | $10.2M | 5 | 0.05 | 10 | ×1.1 | 4 | 0.0% |
+| #5 | 1h 21m | $10.82M | 5 | 0.06 | 25 | ×1.25 | 6 | 0.0% |
+| #10 | 1h 7m | $11.95M | 5 | 0.07 | 50 | ×1.5 | 9 | 0.1% |
+| #25 | 47m 25s | $16.08M | 5 | 0.11 | 125 | ×2.25 | 14 | 0.2% |
+| #50 | 33m 13s | $26.39M | 5 | 0.15 | 250 | ×3.5 | 19 | 0.4% |
+| #60 | 30m 0s | $32.17M | 5 | 0.17 | 300 | ×4 | 20 | 0.4% |
+| #100 | 23m 55s | $71.03M | 5 | 0.21 | 500 | ×6 | 24 | 0.7% |
+| #200 | 24m 51s | $514.56M | 5 | 0.2 | 1K | ×11 | 29 | 1.4% |
+
+### balanced buyer · idle skills · immediate
+
+| Rebirth | run time | threshold | Cores | Cores/min | lifetime Cores | passive × | ranks | tree % |
+|---|---|---|---|---|---|---|---|---|
+| #1 | 1h 34m | $10M | 5 | 0.05 | 5 | ×1.05 | 2 | 0.0% |
+| #2 | 1h 31m | $10.2M | 5 | 0.05 | 10 | ×1.1 | 4 | 0.0% |
+| #5 | 1h 21m | $10.82M | 5 | 0.06 | 25 | ×1.25 | 6 | 0.0% |
+| #10 | 1h 9m | $11.95M | 5 | 0.07 | 50 | ×1.5 | 8 | 0.1% |
+| #25 | 50m 47s | $16.08M | 5 | 0.1 | 125 | ×2.25 | 12 | 0.2% |
+| #50 | 37m 27s | $26.39M | 5 | 0.13 | 250 | ×3.5 | 15 | 0.3% |
+| #60 | 34m 14s | $32.17M | 5 | 0.15 | 300 | ×4 | 16 | 0.4% |
+| #100 | 27m 49s | $71.03M | 5 | 0.18 | 500 | ×6 | 18 | 0.6% |
+| #200 | 29m 39s | $514.56M | 5 | 0.17 | 1K | ×11 | 21 | 1.2% |
+
+### balanced buyer · balanced skills · prestige policy x2
+
+| Rebirth | run time | threshold | Cores | Cores/min | lifetime Cores | passive × | ranks | tree % |
+|---|---|---|---|---|---|---|---|---|
+| #1 | 2h 17m | $10M | 10 | 0.07 | 10 | ×1.1 | 7 | 0.0% |
+| #2 | 1h 29m | $10.2M | 10 | 0.11 | 20 | ×1.2 | 10 | 0.0% |
+| #5 | 51m 39s | $10.82M | 10 | 0.19 | 50 | ×1.5 | 18 | 0.1% |
+| #10 | 30m 10s | $11.95M | 10 | 0.33 | 100 | ×2 | 26 | 0.1% |
+| #25 | 14m 26s | $16.08M | 10 | 0.69 | 250 | ×3.5 | 40 | 0.4% |
+| #50 | 6m 32s | $26.39M | 10 | 1.53 | 500 | ×6 | 54 | 0.7% |
+| #60 | 5m 48s | $32.17M | 10 | 1.72 | 600 | ×7 | 58 | 0.9% |
+| #100 | 3m 41s | $71.03M | 10 | 2.71 | 1K | ×11 | 70 | 1.4% |
+
+### balanced buyer · balanced skills · prestige policy x5
+
+| Rebirth | run time | threshold | Cores | Cores/min | lifetime Cores | passive × | ranks | tree % |
+|---|---|---|---|---|---|---|---|---|
+| #1 | 4h 6m | $10M | 25 | 0.1 | 25 | ×1.25 | 12 | 0.0% |
+| #2 | 2h 2m | $10.2M | 25 | 0.2 | 50 | ×1.5 | 18 | 0.1% |
+| #5 | 50m 38s | $10.82M | 25 | 0.49 | 125 | ×2.25 | 29 | 0.2% |
+| #10 | 24m 27s | $11.95M | 25 | 1.02 | 250 | ×3.5 | 40 | 0.4% |
+| #25 | 8m 5s | $16.08M | 25 | 3.09 | 625 | ×7.25 | 59 | 0.9% |
+| #50 | 3m 57s | $26.39M | 30 | 7.59 | 1.27K | ×13.7 | 76 | 1.8% |
+| #60 | 2m 41s | $32.17M | 30 | 11.2 | 1.57K | ×16.7 | 82 | 2.3% |
+| #100 | 1m 27s | $71.03M | 30 | 20.7 | 2.77K | ×28.7 | 99 | 4.1% |
+
+### balanced buyer · balanced skills · prestige policy rate
+
+| Rebirth | run time | threshold | Cores | Cores/min | lifetime Cores | passive × | ranks | tree % |
+|---|---|---|---|---|---|---|---|---|
+| #1 | 1h 43m | $10M | 5 | 0.05 | 5 | ×1.05 | 4 | 0.0% |
+| #2 | 1h 23m | $10.2M | 5 | 0.06 | 10 | ×1.1 | 7 | 0.0% |
+| #5 | 53m 10s | $10.82M | 5 | 0.09 | 25 | ×1.25 | 12 | 0.0% |
+| #10 | 38m 0s | $11.95M | 5 | 0.13 | 50 | ×1.5 | 18 | 0.1% |
+| #25 | 22m 10s | $16.08M | 5 | 0.23 | 125 | ×2.25 | 29 | 0.2% |
+| #50 | 1m 10s | $26.39M | 1.74K | 1.49K | 19.47K | ×195 | 151 | 28.8% |
+| #60 | 40s | $32.17M | 6.64K | 9.96K | 56.57K | ×566 | 169 | 81.2% |
+| #100 | 30s | $71.03M | 36.57K | 73.14K | 950.69K | ×9.51K | 171 | 100.0% |
+
+## Threshold growth sweep (config D, balanced buyer, immediate)
+
+| growth | #1 | #2 | #5 | #10 | #25 | #50 | #100 | #200 | threshold at #100 | threshold at #200 |
+|---|---|---|---|---|---|---|---|---|---|---|
+| 1 | 1h 34m | 1h 15m | 47m 21s | 32m 35s | 17m 32s | 8m 39s | 3m 24s | 1m 52s | $10M | $10M |
+| 1.01 | 1h 34m | 1h 16m | 48m 2s | 33m 39s | 18m 48s | 10m 0s | 4m 42s | 2m 48s | $26.78M | $72.44M |
+| 1.015 | 1h 34m | 1h 16m | 48m 23s | 34m 10s | 19m 31s | 10m 39s | 5m 18s | 3m 31s | $43.67M | $193.53M |
+| 1.02 | 1h 34m | 1h 16m | 48m 43s | 34m 42s | 20m 12s | 11m 19s | 5m 55s | 4m 35s | $71.03M | $514.56M |
+| 1.025 | 1h 34m | 1h 16m | 49m 2s | 35m 15s | 20m 51s | 12m 5s | 6m 38s | 6m 32s | $115.26M | $1.36B |
+| 1.03 | 1h 34m | 1h 16m | 49m 21s | 35m 46s | 21m 29s | 12m 56s | 7m 42s | 9m 50s | $186.59M | $3.59B |
 

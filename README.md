@@ -32,7 +32,9 @@ Dev/analysis tools:
 | `npx tsx scripts/browser-check.ts` | Puppeteer smoke test in headless Chrome against `npm run preview` (needs `puppeteer-core`, already a devDependency, and a Chrome at `$CHROME_PATH` or `/usr/bin/google-chrome`). |
 
 ## v0.2 commands
-* `npm run prestige-sim [-- --hours 10] [--quick] [--full]` — multi-prestige campaign simulator (writes `docs/prestige-sim.md/.json`).
+* `npm run prestige-sim [-- --quick]` — multi-prestige campaign simulator: configurations A–D, buyer / skill / Rebirth policies, threshold-growth sweep (writes `docs/prestige-sim.md/.json`; ~15 min).
+* `npm run casual-sim [-- --days 180]` — daily-session (15 / 30 / 60 / 120 min per day) simulation with real offline rules (writes `docs/casual-sim.md`).
+* `npx tsx scripts/physics-compare.ts '{"padKick":300,"maxSpeed":800}' [pads] [seconds]` — physics candidate comparison across 1–100 balls.
 * `npm run build && npm run check:v02` — browser flows for the Skill Tree, Rebirth and migration (headless Chrome).
 
 ## Deploying to Cloudflare Pages

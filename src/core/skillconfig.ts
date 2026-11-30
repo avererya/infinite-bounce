@@ -26,6 +26,8 @@ export interface SkillNodeDef {
   maxRank: number;
   baseCost: number;
   costGrowth: number;
+  /** optional explicit Cores per rank (index = current rank); overrides baseCost × growth^rank */
+  costs?: number[];
   /** effect per rank, in the unit given by `unit` */
   effectPerRank: number;
   effect: EffectKey;
@@ -37,8 +39,9 @@ export interface SkillNodeDef {
   reserved?: boolean;
 }
 
-const G = 1.5;
-const SP = 96; // spacing along a branch
+/** price growth per purchased rank (v0.2.2: 1.5 -> 1.85; early ranks stay cheap, the tail of the tree takes months) */
+const G = 1.85;
+const SP = 112; // spacing along a branch (large enough that the first node's rank label clears the Rebirth Core ring)
 
 type Dir = { dx: number; dy: number; px: number; py: number };
 const DIRS: Record<'income' | 'headstart' | 'engineering' | 'idle', Dir> = {
@@ -94,8 +97,8 @@ export const SKILL_NODES: SkillNodeDef[] = [
     { id: 'hs_cash', name: 'Starting Cash', desc: 'Begin each new run with extra cash.', maxRank: 10, baseCost: 1, effectPerRank: 100, effect: 'startCash', unit: 'cash', icon: '$', timing: 'nextRun' },
     { id: 'hs_balls', name: 'Starting Balls', desc: 'Begin each new run with extra balls.', maxRank: 10, baseCost: 3, effectPerRank: 1, effect: 'startBalls', unit: 'flat', icon: '◉', timing: 'nextRun' },
     { id: 'hs_pads', name: 'Starting Pads', desc: 'Begin each new run with extra active pads.', maxRank: 5, baseCost: 5, effectPerRank: 1, effect: 'startPads', unit: 'flat', icon: '▭', timing: 'nextRun' },
-    { id: 'hs_tier', name: 'Starting Tier', desc: 'Every starting ball begins at a higher tier.', maxRank: 3, baseCost: 10, effectPerRank: 1, effect: 'startTier', unit: 'tier', icon: '▲', timing: 'nextRun' },
-    { id: 'hs_padlvl', name: 'Starting Pad Level', desc: 'Every starting pad begins at a higher level.', maxRank: 3, baseCost: 15, effectPerRank: 1, effect: 'startPadLevel', unit: 'level', icon: '⇧', timing: 'nextRun' },
+    { id: 'hs_tier', name: 'Starting Tier', desc: 'Every starting ball begins at a higher tier.', maxRank: 3, baseCost: 10, costs: [50, 250, 1250], effectPerRank: 1, effect: 'startTier', unit: 'tier', icon: '▲', timing: 'nextRun' },
+    { id: 'hs_padlvl', name: 'Starting Pad Level', desc: 'Every starting pad begins at a higher level.', maxRank: 3, baseCost: 15, costs: [75, 375, 1875], effectPerRank: 1, effect: 'startPadLevel', unit: 'level', icon: '⇧', timing: 'nextRun' },
     { id: 'hs_free', name: 'Free Upgrades', desc: 'Begin each run with free levels in every regular cash upgrade.', maxRank: 5, baseCost: 25, effectPerRank: 1, effect: 'freeUpgrades', unit: 'level', icon: '✚', timing: 'nextRun' },
   ]),
 

@@ -29,8 +29,8 @@ const NAMED_TIERS: Array<Omit<TierDef, 'value'>> = [
 
 export const CONFIG = {
   /** app version (keep in sync with package.json and public/sw.js; a test enforces this) */
-  appVersion: '0.2.1',
-  saveVersion: 3,
+  appVersion: '0.2.2',
+  saveVersion: 4,
   saveKey: 'infinite-bounce:save',
   backupKey: 'infinite-bounce:save.bak',
 
@@ -45,9 +45,9 @@ export const CONFIG = {
   balls: {
     startingBalls: 1,
     capacity: 50,
-    baseCost: 18,
+    baseCost: 24,
     /** cost = baseCost * costGrowth^(ballsPurchasedThisRun) */
-    costGrowth: 1.25,
+    costGrowth: 1.3,
     radius: 8,
   },
 
@@ -67,7 +67,7 @@ export const CONFIG = {
     startingPads: 1,
     /** cost of the n-th additional pad = baseCost * costGrowth^(n-1) */
     baseCost: 150,
-    costGrowth: 5.5,
+    costGrowth: 6.5,
     /** upgrade cost from level L to L+1 = upgradeBaseCost * upgradeGrowth^(L-1) */
     upgradeBaseCost: 1500,
     upgradeGrowth: 25,
@@ -86,14 +86,14 @@ export const CONFIG = {
     ballValue: {
       name: 'Ball Value',
       desc: 'Increases income from every ball.',
-      baseCost: 300, costGrowth: 6.5, maxLevel: Infinity,
+      baseCost: 450, costGrowth: 6.5, maxLevel: Infinity,
       /** effect(level) = 1 + perLevel * level */
       perLevel: 0.3,
     },
     padEfficiency: {
       name: 'Pad Efficiency',
       desc: 'Increases income from all active pads.',
-      baseCost: 600, costGrowth: 7.5, maxLevel: Infinity,
+      baseCost: 900, costGrowth: 7.5, maxLevel: Infinity,
       perLevel: 0.25,
     },
     bouncePower: {
@@ -149,9 +149,9 @@ export const CONFIG = {
     padRestitution: 0.95,
     ballFrictionAir: 0.0002,
     ballDensity: 0.002,
-    maxSpeed: 850, // px/s hard clamp (anti-tunneling)
+    maxSpeed: 800, // px/s hard clamp (anti-tunneling)
     /** energized pad kick added along the pad's inward normal (px/s) */
-    padKick: 320,
+    padKick: 300,
     /** random angle jitter on pad kicks (radians, +/-) */
     padKickJitter: 0.14,
     /** slow balls resting on a pad get popped (unpaid) after this interval (s) */
@@ -159,6 +159,8 @@ export const CONFIG = {
     restKickSpeed: 260,
     /** per-ball-per-pad cooldown for income (s) */
     hitCooldown: 0.12,
+    /** a ball cannot be paid by two different pads within this window (stops double payouts at pad boundaries) (s) */
+    crossPadCooldown: 0.05,
     /** minimum approach speed (px/s) for a contact to count as a hit */
     minHitSpeed: 60,
     /** safe bounce power multiplier clamp */
@@ -207,8 +209,12 @@ export const PAD_LEVEL_COLORS = ['#7d8da3', '#4aa8ff', '#3dff9b', '#ffd84a', '#f
 
 /** Rebirth (prestige) tuning — all values centralized here. */
 export const PRESTIGE = {
-  /** total cash earned this run required to Rebirth (NOT current cash) */
-  threshold: 7_500_000,
+  /** base total cash earned this run required for the FIRST Rebirth (NOT current cash) */
+  threshold: 10_000_000,
+  /** the fixed threshold used by v0.2.0–v0.2.1 (kept for save migration + history of older runs) */
+  legacyThreshold: 7_500_000,
+  /** each completed Rebirth multiplies the next threshold by this: ceil(threshold × growth^completedPrestiges) */
+  thresholdGrowth: 1.02,
   /** baseCores = rewardScale × sqrt(runCashEarned / threshold); awarded = floor(baseCores × rewardMultiplier) */
   rewardScale: 5,
   /** every lifetime Core earned adds this much (additive) to the global income multiplier */
@@ -221,3 +227,8 @@ export const PRESTIGE = {
 
 /** Smallest price any discounted purchase can have. */
 export const MIN_PRICE = 1;
+
+/** Rebirth threshold for a run that starts after `completedPrestiges` Rebirths (growth is a config knob; 1.00 = fixed). */
+export function prestigeThresholdFor(completedPrestiges: number, growth = PRESTIGE.thresholdGrowth): number {
+  return Math.ceil(PRESTIGE.threshold * Math.pow(growth, Math.max(0, completedPrestiges)));
+}

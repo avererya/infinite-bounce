@@ -13,12 +13,11 @@ export const CHAMBER_POINTS: Pt[] = [
 ];
 
 export const WALL_THICKNESS = 60;
-export const PAD_LENGTH = 56;
-/** the starter pad on the bottom flat is wider so the first ball pays out quickly */
-export const BOTTOM_PAD_LENGTH = 104;
 export const PAD_THICKNESS = 7;
 /** how far a pad protrudes inward past the wall surface */
 export const PAD_PROTRUSION = 3;
+/** clear space left between a pad end and the corner of its wall, and between neighbouring pads on the same wall (px) */
+export const PAD_GAP = 4;
 
 export interface PadSlot {
   index: number;
@@ -29,21 +28,32 @@ export interface PadSlot {
   /** angle of the pad along the wall (radians) */
   angle: number;
   length: number;
+  /** human-readable position (used by the UI and docs) */
+  name: string;
 }
 
-/** [edge index, t along edge]. Order = activation order (first = bottom pad). */
-const SLOT_DEFS: Array<[number, number]> = [
-  [3, 0.5],   // 0 bottom
-  [2, 0.5],   // 1 lower right diagonal
-  [4, 0.5],   // 2 lower left diagonal
-  [1, 0.75],  // 3 right wall, low
-  [5, 0.25],  // 4 left wall, low
-  [1, 0.25],  // 5 right wall, high
-  [5, 0.75],  // 6 left wall, high
-  [1, 0.5],   // 7 right wall, middle   (v0.2.1: was a ceiling pad)
-  [5, 0.5],   // 8 left wall, middle    (v0.2.1: was a ceiling pad)
-  [2, 0.18],  // 9 right diagonal upper
-  [4, 0.18],  // 10 left diagonal upper
+/**
+ * Bottom-up unlock order (v0.2.2). Each entry: [edge, distance of the pad's start from the edge's first point (px), pad length (px), name].
+ * Edges (see CHAMBER_POINTS): 1 right wall (top→bottom), 2 lower-right diagonal (top→bottom), 3 bottom flat (right→left),
+ * 4 lower-left diagonal (bottom→top), 5 left wall (bottom→top).
+ * Pads on a wall are PAD_GAP from the corners and from each other, so adjacent pads sit close without touching.
+ */
+const DIAG_LEN = 232.2; // |edge 2| = |edge 4|
+const DIAG_PAD = 110;
+const WALL_PAD = 100;
+const BOTTOM_PAD = 112;
+const SLOT_DEFS: Array<[number, number, number, string]> = [
+  [3, (124 - BOTTOM_PAD) / 2, BOTTOM_PAD, 'Bottom centre'],
+  [2, DIAG_LEN - PAD_GAP - DIAG_PAD, DIAG_PAD, 'Lower right angle'],
+  [4, PAD_GAP, DIAG_PAD, 'Lower left angle'],
+  [2, DIAG_LEN - 2 * PAD_GAP - 2 * DIAG_PAD, DIAG_PAD - 0.4, 'Upper right angle'],
+  [4, 2 * PAD_GAP + DIAG_PAD, DIAG_PAD - 0.4, 'Upper left angle'],
+  [1, 320 - PAD_GAP - WALL_PAD, WALL_PAD, 'Lower right wall'],
+  [5, PAD_GAP, WALL_PAD, 'Lower left wall'],
+  [1, 320 - 2 * PAD_GAP - 2 * WALL_PAD, WALL_PAD, 'Middle right wall'],
+  [5, 2 * PAD_GAP + WALL_PAD, WALL_PAD, 'Middle left wall'],
+  [1, 320 - 3 * PAD_GAP - 3 * WALL_PAD, WALL_PAD, 'Upper right wall'],
+  [5, 3 * PAD_GAP + 2 * WALL_PAD, WALL_PAD, 'Upper left wall'],
 ];
 
 export function edgeInfo(edge: number) {
@@ -55,15 +65,16 @@ export function edgeInfo(edge: number) {
   return { a, b, len, ux, uy, nx: -uy, ny: ux, angle: Math.atan2(dy, dx) };
 }
 
-export const PAD_SLOTS: PadSlot[] = SLOT_DEFS.map(([edge, t], index) => {
+export const PAD_SLOTS: PadSlot[] = SLOT_DEFS.map(([edge, start, length, name], index) => {
   const e = edgeInfo(edge);
-  // center sits so that PAD_PROTRUSION px of the pad pokes into the chamber
+  // pad centre sits so that PAD_PROTRUSION px of the pad pokes into the chamber
   const off = PAD_PROTRUSION - PAD_THICKNESS / 2;
+  const along = start + length / 2;
   return {
-    index, edge,
-    cx: e.a.x + (e.b.x - e.a.x) * t + e.nx * off,
-    cy: e.a.y + (e.b.y - e.a.y) * t + e.ny * off,
-    nx: e.nx, ny: e.ny, angle: e.angle, length: index === 0 ? BOTTOM_PAD_LENGTH : PAD_LENGTH,
+    index, edge, name,
+    cx: e.a.x + e.ux * along + e.nx * off,
+    cy: e.a.y + e.uy * along + e.ny * off,
+    nx: e.nx, ny: e.ny, angle: e.angle, length,
   };
 });
 

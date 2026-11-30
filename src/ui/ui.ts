@@ -14,7 +14,7 @@ import { padColor, type Renderer } from '../render/renderer';
 import { RebirthView } from './rebirth';
 import { SkillTreeView } from './skilltree';
 import { BRANCH_INFO } from '../core/skillconfig';
-import { NODE_BY_ID, coreIncomeMultiplier, rankOf, treeUnlocked, totalRanksPurchased } from '../core/skills';
+import { NODE_BY_ID, coreIncomeMultiplier, rankCost, rankOf, treeUnlocked, totalRanksPurchased } from '../core/skills';
 import { prestigeEligible, type PrestigeResult } from '../core/prestige';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -211,14 +211,19 @@ export class UI {
   private refreshStats() {
     const s = this.game.state;
     const m = s.meta;
+    // one consistent snapshot of related stats: copy once, and never show lifetime below the current run
+    const run: Stats = { ...s.run };
+    const life: Stats = { ...s.lifetime };
+    for (const k of Object.keys(life) as (keyof Stats)[]) life[k] = Math.max(life[k], run[k]);
     const row = (k: string, v: string) => `<div class="row"><span>${k}</span><b>${v}</b></div>`;
     const prestigeRows = row('Total Rebirths', String(m.prestiges)) + row('Unspent Cores', formatNumber(m.cores)) + row('Lifetime Cores earned', formatNumber(m.lifetimeCoresEarned))
       + row('Lifetime Cores spent', formatNumber(m.lifetimeCoresSpent)) + row('Permanent Core income bonus', `+${formatNumber((coreIncomeMultiplier(m) - 1) * 100)}% (×${formatNumber(coreIncomeMultiplier(m))})`)
       + row('Skill ranks purchased', String(totalRanksPurchased(m))) + row('Fastest Rebirth', m.fastestPrestigeSeconds ? formatDuration(m.fastestPrestigeSeconds) : '—')
-      + row('Best single-run earnings', formatMoney(Math.max(m.bestRunEarnings, s.run.cashEarned))) + row('Highest Core reward', formatNumber(m.highestCoreReward))
-      + row('Current run duration', formatDuration(s.run.playSeconds)) + row('Lifetime cash earned', formatMoney(s.lifetime.cashEarned));
-    const hist = m.history.slice(-5).reverse().map((h) => `<div class="row"><span>#${h.n} · ${formatDuration(h.durationSeconds)} · ${tierDef(h.highestTier).name}, ${h.peakBalls} balls</span><b>${formatMoney(h.runEarnings)} → ${formatNumber(h.cores)}</b></div>`).join('');
-    $('stats-body').innerHTML = `<div class="grp">Rebirth &amp; Cores</div>${prestigeRows}${hist ? `<div class="grp">Recent Rebirths</div>${hist}` : ''}<div class="grp">Current run</div>${this.statRows(s.run)}<div class="row"><span>Next merge cost</span><b>${formatMoney(nextMergeCost(s))}</b></div><div class="grp">Lifetime</div>${this.statRows(s.lifetime)}
+      + row('Best single-run earnings', formatMoney(Math.max(m.bestRunEarnings, run.cashEarned))) + row('Highest Core reward', formatNumber(m.highestCoreReward))
+      + row('Current run duration', formatDuration(run.playSeconds)) + row('Lifetime cash earned', formatMoney(life.cashEarned))
+      + row('Rebirth requirement (this run)', formatMoney(m.currentThreshold));
+    const hist = m.history.slice(-5).reverse().map((h) => `<div class="row"><span>#${h.n} · ${formatDuration(h.durationSeconds)} · req ${formatMoney(h.threshold)} · ${tierDef(h.highestTier).name}, ${h.peakBalls} balls</span><b>${formatMoney(h.runEarnings)} → ${formatNumber(h.cores)}</b></div>`).join('');
+    $('stats-body').innerHTML = `<div class="grp">Rebirth &amp; Cores</div>${prestigeRows}${hist ? `<div class="grp">Recent Rebirths</div>${hist}` : ''}<div class="grp">Current run</div>${this.statRows(run)}<div class="row"><span>Next merge cost</span><b>${formatMoney(nextMergeCost(s))}</b></div><div class="grp">Lifetime</div>${this.statRows(life)}
       <div class="grp">Income</div>
       <div class="row"><span>Cash / second (10s avg)</span><b>${formatMoney(this.game.rate.perSecond)}</b></div>
       <div class="row"><span>Saved offline rate</span><b>${formatMoney(representativeRate(s.rate))}/s</b></div>
@@ -313,12 +318,14 @@ export class UI {
       body = `<p class="ds">${n.desc} This slot is reserved and can't be purchased yet.</p>`;
     } else {
       const reqs = n.prereqs.map((p) => ({ name: SKILL_NAME(p), ok: unlocked && SKILL_RANK(m, p) >= n.prereqRanks }));
+      let remaining = 0; for (let r = d.rank; r < n.maxRank; r++) remaining += rankCost(n, r);
       const nextTxt = n.timing === 'nextRun' ? 'Applies when you start your next run after a Rebirth — not to the current machine.' : 'Applies immediately.';
       body = `<p class="ds">${n.desc}</p>
         <div class="kv"><span>Rank</span><span>${d.rank} / ${n.maxRank}</span>
         <span>Current effect</span><span>${d.current}</span>
         <span>After next rank</span><span>${d.next}</span>
         <span>Next rank price</span><span>${d.atMax ? '—' : formatNumber(d.cost) + ' Core' + (d.cost === 1 ? '' : 's')}</span>
+        <span>Remaining to max</span><span>${d.atMax ? '—' : formatNumber(remaining) + ' Cores'}</span>
         <span>Requires</span><span>${reqs.map((r) => `<span style="color:${r.ok ? 'var(--good)' : 'var(--bad)'}">${r.name} ${r.ok ? '✓' : '✗'}</span>`).join(', ')}</span>
         <span>Your Cores</span><span>${formatNumber(m.cores)}</span></div>
         <div class="ds">${nextTxt}</div>

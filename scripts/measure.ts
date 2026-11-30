@@ -21,7 +21,7 @@ for (let p = 1; p <= PAD_SLOT_COUNT; p++) {
   for (const b of BALLS) {
     const m = measure(b, p, seconds, 100 + p * 7 + b);
     row.push(+m.hitsPerSecond.toFixed(3));
-    diag.push(`balls=${b} pads=${p} hits/s=${m.hitsPerSecond.toFixed(2)} perBall=${m.hitsPerBallPerSecond.toFixed(3)} recycles/ball/min=${m.recyclesPerBallPerMin.toFixed(2)} slow=${(m.slowFraction * 100).toFixed(1)}%`);
+    diag.push(`balls=${b} pads=${p} hits/s=${m.hitsPerSecond.toFixed(2)} perBall=${m.hitsPerBallPerSecond.toFixed(3)} recycles/ball/min=${m.recyclesPerBallPerMin.toFixed(2)} slow=${(m.slowFraction * 100).toFixed(1)}% speed=${m.meanSpeed.toFixed(0)} bounce=${m.meanBounceHeight.toFixed(0)}px ceiling/ball/min=${m.ceilingHitsPerBallPerMin.toFixed(2)} ms/sim-s=${m.msPerSimSecond.toFixed(1)}`);
     if (b >= 3) { m.slotShare.forEach((v, i) => (shareAcc[i] += v * b)); w += b; }
   }
   // physics pile-ups at 75-100 balls on few pads make raw rows non-monotonic; the economy model never lets

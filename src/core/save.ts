@@ -1,6 +1,6 @@
-import { CONFIG, PRESTIGE, UPGRADE_IDS } from './config';
+import { CONFIG, PRESTIGE, UPGRADE_IDS, prestigeThresholdFor } from './config';
 import { PAD_SLOT_COUNT } from '../physics/geometry';
-import { coresSpentOnRanks, prereqsMet } from './skills';
+import { NODE_BY_ID, legacyCostOfRanks, prereqsMet, rankCost, totalSpent } from './skills';
 import { SKILL_NODES, ROOT_ID } from './skillconfig';
 import { defaultSettings, emptyStats, newMeta, newState, type GameState, type Meta, type PrestigeRecord, type Stats } from './state';
 
@@ -25,6 +25,28 @@ export const MIGRATIONS: Record<number, Migration> = {
     if (!old || typeof old !== 'object') return old;
     const m = old.run && typeof old.run === 'object' ? old.run.merges : undefined;
     return { ...old, runMergeCount: typeof m === 'number' && Number.isFinite(m) && m >= 0 ? Math.floor(m) : 0 };
+  },
+  /**
+   * v3 (v0.2.1) -> v4 (v0.2.2): historical Core accounting + persisted run threshold.
+   * - meta.nodeSpent is rebuilt from the purchased ranks with the OLD price formula (what v3 players actually paid), so
+   *   repricing Head Start never charges, refunds or changes anything already bought.
+   * - meta.currentThreshold keeps the fixed base threshold the active run was started under; the growing schedule applies
+   *   from the next Rebirth on.
+   * - history records get the base threshold they were made under.
+   */
+  3: (old) => {
+    if (!old || typeof old !== 'object') return old;
+    const meta = old.meta && typeof old.meta === 'object' ? { ...old.meta } : newMeta();
+    const ranks = meta.skillRanks && typeof meta.skillRanks === 'object' ? meta.skillRanks : {};
+    const nodeSpent: Record<string, number> = {};
+    for (const [id, r] of Object.entries(ranks)) {
+      const n = NODE_BY_ID[id];
+      if (n && typeof r === 'number' && r > 0) nodeSpent[id] = legacyCostOfRanks(n, Math.min(n.maxRank, Math.floor(r)));
+    }
+    meta.nodeSpent = nodeSpent;
+    meta.currentThreshold = PRESTIGE.legacyThreshold;
+    if (Array.isArray(meta.history)) meta.history = meta.history.map((h: any) => (h && typeof h === 'object' ? { ...h, threshold: PRESTIGE.legacyThreshold } : h));
+    return { ...old, meta };
   },
 };
 
@@ -57,11 +79,23 @@ export function sanitizeMeta(raw: any): Meta {
       if (rank > 0 && prereqsMet(m, n)) m.skillRanks[n.id] = rank;
     }
   }
-  const spent = coresSpentOnRanks(m.skillRanks);
+  // historical accounting: trust what was paid per node, bounded by the cheapest/most expensive plausible price of those ranks
+  const spentRaw = r.nodeSpent && typeof r.nodeSpent === 'object' ? r.nodeSpent : {};
+  for (const [id, rank] of Object.entries(m.skillRanks)) {
+    const n = NODE_BY_ID[id];
+    let cur = 0;
+    for (let i = 0; i < rank; i++) cur += rankCost(n, i);
+    const legacy = legacyCostOfRanks(n, rank);
+    const lo = Math.min(cur, legacy), hi = Math.max(cur, legacy);
+    const claimed = num(spentRaw[id], NaN);
+    m.nodeSpent[id] = Number.isFinite(claimed) ? Math.min(hi, Math.max(lo, Math.floor(claimed))) : legacy;
+  }
+  const spent = totalSpent(m);
   const earnedClaimed = int(r.lifetimeCoresEarned, 0, 0, 1e12);
   m.lifetimeCoresEarned = Math.max(earnedClaimed, spent);
   m.lifetimeCoresSpent = spent; // authoritative: derived from ranks
   m.cores = Math.min(int(r.cores, 0, 0, 1e12), m.lifetimeCoresEarned - spent);
+  m.currentThreshold = num(r.currentThreshold, prestigeThresholdFor(m.prestiges), 1, 1e300);
   m.highestCoreReward = int(r.highestCoreReward, 0, 0, 1e12);
   m.fastestPrestigeSeconds = num(r.fastestPrestigeSeconds, 0);
   m.bestRunEarnings = num(r.bestRunEarnings, 0);
@@ -73,6 +107,7 @@ export function sanitizeMeta(raw: any): Meta {
         n: int(h.n, 0, 0, 1e7), at: num(h.at, 0, 0, 1e15), durationSeconds: num(h.durationSeconds, 0), runEarnings: num(h.runEarnings, 0),
         cores: int(h.cores, 0, 0, 1e12), highestTier: Math.max(1, int(h.highestTier, 1, 1, CONFIG.tiers.maxTier)),
         peakBalls: int(h.peakBalls, 0, 0, 100000), peakRate: num(h.peakRate, 0),
+        threshold: num(h.threshold, PRESTIGE.legacyThreshold, 1, 1e300),
       });
     }
   }
