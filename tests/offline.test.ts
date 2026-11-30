@@ -105,3 +105,21 @@ describe('offline earnings', () => {
     expect(computeOffline(s, 1 * H).awarded).toBe(false);
   });
 });
+
+describe('earnings accounting (run vs lifetime)', () => {
+  it('every income source (hits, crits, offline) is recorded identically in run and lifetime', async () => {
+    const { recordHit } = await import('../src/core/actions');
+    const { claimOffline } = await import('../src/core/offline');
+    const { newState } = await import('../src/core/state');
+    const s = newState(0);
+    s.lifetime.cashEarned = 1000; // previous runs
+    for (let i = 0; i < 500; i++) recordHit(s, 0.1 + i * 1.37, i % 7 === 0);
+    s.rate = { ema: 25, seconds: 600 };
+    s.lastActive = 0;
+    const r = claimOffline(s, 3600 * 1000);
+    expect(r.awarded).toBe(true);
+    expect(s.lifetime.cashEarned - 1000).toBeCloseTo(s.run.cashEarned, 6);
+    expect(s.lifetime.cashEarned).toBeGreaterThanOrEqual(s.run.cashEarned);
+    expect(s.lifetime.hits).toBe(s.run.hits);
+  });
+});

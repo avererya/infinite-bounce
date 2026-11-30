@@ -27,7 +27,7 @@ Living design document: confirmed decisions, implementation decisions/deviations
 
 | Topic | Decision | Why |
 |---|---|---|
-| Pad slots | **11** slots (brief: ~10–12). Activation order: bottom → lower diagonals → low walls → high walls → top corners → upper diagonals. | Fits the chamber without crowding; the open centre stays unobstructed. |
+| Pad slots | **11** slots (brief: ~10–12). Activation order: bottom → lower diagonals → low walls → high walls → mid walls → upper diagonals. | Fits the chamber without crowding; the open centre stays unobstructed. |
 | Starter pad | Bottom pad is wider (104 px vs 56 px). | A single 56 px pad gave ~0.28 hits/s for one ball, making the first minute sluggish. |
 | Energized bounce | On a paid impact the ball gets an extra velocity kick along the pad's inward normal with ±8° jitter, scaled by Bounce Power, then the global speed clamp. | Pads must "provide energized bounces" and sustain motion against inelastic ball-ball collisions. |
 | Resting contact | A slow ball resting on a pad is popped (**unpaid**) every 0.5 s. Its fall back onto the pad is a normal paid impact if fast enough (≥ 60 px/s). | Without it, 50 balls pile up on few pads and stop circulating (measured: 50 balls / 5 pads → 54 % of ball-time nearly stationary; with it → 3 %). Income still requires a genuine impact; the cooldown (0.12 s per ball-pad pair) bounds it. |
@@ -48,10 +48,10 @@ Living design document: confirmed decisions, implementation decisions/deviations
 All values live in `src/core/config.ts`.
 
 ### Formulas
-* Ball cost: `8 × 1.4^(ballsPurchasedThisRun)`
-* Merge cost (tier T → T+1): `50 × 8^(T−1)` → $50, $400, $3.2K, $25.6K, $205K, $1.64M, $13.1M (`CONFIG.merge`)
-* Pad cost (n-th additional pad): `250 × 4^(n−1)`
-* Pad upgrade (level L→L+1): `200 × 8^(L−1)`; pad multiplier `2^(L−1)`
+* Ball cost: `18 × 1.25^(ballsPurchasedThisRun)` (v0.2.1)
+* Merge cost (any tier, v0.2.1): `ceil(250 × 1.35^runMergeCount × (1 − Merge Discount))` → $250, $338, $456, … (`CONFIG.merge`); counter resets on Rebirth. See `docs/ECONOMY.md` for the full v0.2.1 economy and simulation results (the numbers below are the superseded v0.1.1 economy).
+* Pad cost (n-th additional pad): `150 × 5.5^(n−1)` (v0.2.1)
+* Pad upgrade (level L→L+1): `1500 × 25^(L−1)` (v0.2.1); pad multiplier `2^(L−1)`
 * Regular upgrade cost at level L: `baseCost × growth^L`
 
 | Upgrade | Base cost | Growth | Effect per level | Cap |

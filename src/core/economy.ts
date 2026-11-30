@@ -1,4 +1,4 @@
-import { CONFIG, tierValue, type UpgradeId } from './config';
+import { CONFIG, MIN_PRICE, tierValue, type UpgradeId } from './config';
 import { coreIncomeMultiplier, discounted, skillEffects, type SkillEffects } from './skills';
 import type { GameState } from './state';
 
@@ -50,9 +50,16 @@ export function padUpgradeCost(level: number): number {
   return Math.ceil(CONFIG.pads.upgradeBaseCost * Math.pow(CONFIG.pads.upgradeGrowth, level - 1));
 }
 
-/** cost to merge two tier-`tier` balls into one tier+1 ball */
-export function mergeCost(tier: number): number {
-  return Math.ceil(CONFIG.merge.baseCost * Math.pow(CONFIG.merge.costGrowth, tier - 1));
+/**
+ * Cumulative merge pricing (v0.2.1): the price of a merge depends only on how many merges have succeeded
+ * this run, never on the tier being merged:
+ *   ceil(baseCost × costGrowth^runMergeCount × permanentMergeDiscountMultiplier)
+ * Overflows to Infinity (never affordable) for absurd counts.
+ */
+export function mergeCost(runMergeCount: number, discountMultiplier = 1): number {
+  const n = Math.max(0, Math.floor(runMergeCount));
+  const d = Number.isFinite(discountMultiplier) && discountMultiplier > 0 ? Math.min(1, discountMultiplier) : 1;
+  return Math.ceil(CONFIG.merge.baseCost * Math.pow(CONFIG.merge.costGrowth, n) * d);
 }
 
 export function padMultiplier(level: number): number {
@@ -68,7 +75,13 @@ export function upgradeCost(id: UpgradeId, level: number): number {
 export function priceBall(s: GameState): number { return discounted(ballCost(s.ballsPurchased), skillEffects(s.meta).ballDiscount); }
 export function pricePad(s: GameState): number { return discounted(padCost(s.padLevels.length), skillEffects(s.meta).padDiscount); }
 export function pricePadUpgrade(s: GameState, level: number): number { return discounted(padUpgradeCost(level), skillEffects(s.meta).upgradeDiscount); }
-export function priceMerge(s: GameState, tier: number): number { return discounted(mergeCost(tier), skillEffects(s.meta).mergeDiscount); }
+/** price of the next merge (any tier): current-run counter × permanent Merge Discount (skill node eng_merge), never below MIN_PRICE */
+export function priceMerge(s: GameState): number {
+  const c = mergeCost(s.runMergeCount, 1 - skillEffects(s.meta).mergeDiscount);
+  return CONFIG.merge.baseCost > 0 ? Math.max(MIN_PRICE, c) : MIN_PRICE;
+}
+/** alias used by UI / tests */
+export const nextMergeCost = priceMerge;
 export function priceUpgrade(s: GameState, id: UpgradeId, level: number): number { return discounted(upgradeCost(id, level), skillEffects(s.meta).upgradeDiscount); }
 
 // ---------- upgrade effects ----------

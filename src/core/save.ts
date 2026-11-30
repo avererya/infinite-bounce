@@ -15,6 +15,17 @@ export const MIGRATIONS: Record<number, Migration> = {
   // Nothing is reset or re-charged. The current run's earnings (run.cashEarned, tracked since v0.1) are kept as-is,
   // so a player already past the prestige threshold is immediately eligible. No Cores are awarded retroactively.
   1: (old) => ({ ...old, meta: newMeta() }),
+  /**
+   * v2 (v0.2.0) -> v3 (v0.2.1): add the current-run merge counter for cumulative merge pricing.
+   * `run.merges` has counted every merge of the current run since v0.1 and is reset with the run on Rebirth,
+   * so it is a reliable source. Missing/invalid values fall back to 0 (conservative: nothing is ever charged
+   * retroactively; cash, balls, pads, Cores and skills are untouched).
+   */
+  2: (old) => {
+    if (!old || typeof old !== 'object') return old;
+    const m = old.run && typeof old.run === 'object' ? old.run.merges : undefined;
+    return { ...old, runMergeCount: typeof m === 'number' && Number.isFinite(m) && m >= 0 ? Math.floor(m) : 0 };
+  },
 };
 
 const num = (x: unknown, d: number, min = 0, max = Number.MAX_VALUE): number =>
@@ -112,6 +123,10 @@ export function sanitizeState(raw: any, now = Date.now()): GameState {
     showFps: typeof rs.showFps === 'boolean' ? rs.showFps : ds.showFps,
   };
 
+  const lifetime = sanitizeStats(raw.lifetime), run = sanitizeStats(raw.run);
+  // lifetime totals can never be below the current run's (heals any inconsistent older save)
+  for (const k of Object.keys(lifetime) as (keyof Stats)[]) lifetime[k] = Math.max(lifetime[k], run[k]);
+
   const rr = raw.rate && typeof raw.rate === 'object' ? raw.rate : {};
   return {
     version: CONFIG.saveVersion,
@@ -119,10 +134,11 @@ export function sanitizeState(raw: any, now = Date.now()): GameState {
     balls: capped,
     nextBallId: nextId,
     ballsPurchased: int(raw.ballsPurchased, 0),
+    runMergeCount: int(raw.runMergeCount, 0, 0, 1e6),
     padLevels,
     upgrades,
-    lifetime: sanitizeStats(raw.lifetime),
-    run: sanitizeStats(raw.run),
+    lifetime,
+    run,
     rate: { ema: num(rr.ema, 0), seconds: num(rr.seconds, 0, 0, CONFIG.offline.historyCapSeconds) },
     lastActive: num(raw.lastActive, now, 0, 1e15),
     lastOfflineClaim: num(raw.lastOfflineClaim, 0, 0, 1e15),
