@@ -1,5 +1,24 @@
 # Changelog
 
+## 0.2.1 — Economy rebalance and cumulative merge costs
+
+### Merging
+* **Merge price now depends on merges completed this run, not on tier:** `ceil(250 × 1.35^runMergeCount × (1 − Merge Discount))`. Merging two Tier 1 balls costs the same as two Tier 5 balls at the same point in a run. Failed merges never advance the counter; Rebirth resets it; lifetime merge stats are kept; the permanent Merge Discount applies.
+* One-tap Merge still merges the highest-tier pair (no lower-tier fallback needed); button shows selected tier, resulting tier, cost and affordability. Stats screen shows the next merge cost.
+* Save version 2 → 3: adds `runMergeCount`, migrated from `run.merges` (0 if missing). Nothing is charged retroactively.
+
+### Economy (`docs/ECONOMY.md`)
+* Ball, pad, pad-level and regular-upgrade prices raised and scaled steeper; tier ×3 and pad level ×2 unchanged. First Rebirth threshold $50B → $7.5M. Fresh-save first Rebirth ≈ 1h45m; 25-min earnings ≈ $26K instead of $704M.
+
+### Physics / pads
+* Slower, more gravity-driven motion: pad kick 450 → 320, max speed 1050 → 850.
+* Ceiling pads (slots 8–9) moved to the mid side walls; purchased pad levels are preserved. Hit-rate table re-measured.
+
+### Fixes / tooling
+* Stats: lifetime totals can never be below current-run totals (healed on load; all earning paths verified to record both).
+* New `scripts/economy-report.ts`, rewritten `scripts/search.ts`, simulator now merges as a purchase category and samples richer checkpoints.
+* Cache name `infinite-bounce-v0.2.1`.
+
 ## 0.2.0 — Rebirth
 
 ### New systems

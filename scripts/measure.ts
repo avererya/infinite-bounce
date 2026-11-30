@@ -24,6 +24,9 @@ for (let p = 1; p <= PAD_SLOT_COUNT; p++) {
     diag.push(`balls=${b} pads=${p} hits/s=${m.hitsPerSecond.toFixed(2)} perBall=${m.hitsPerBallPerSecond.toFixed(3)} recycles/ball/min=${m.recyclesPerBallPerMin.toFixed(2)} slow=${(m.slowFraction * 100).toFixed(1)}%`);
     if (b >= 3) { m.slotShare.forEach((v, i) => (shareAcc[i] += v * b)); w += b; }
   }
+  // physics pile-ups at 75-100 balls on few pads make raw rows non-monotonic; the economy model never lets
+  // more balls pay less (the player can always stop buying), so use the running maximum along the row.
+  for (let i = 1; i < row.length; i++) row[i] = Math.max(row[i], row[i - 1]);
   hps.push(row);
   share.push(shareAcc.map((v) => +(v / w).toFixed(4)));
   console.log(`pads ${p}:`, row.join(' '));

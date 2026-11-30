@@ -40,8 +40,8 @@ const SLOT_DEFS: Array<[number, number]> = [
   [5, 0.25],  // 4 left wall, low
   [1, 0.25],  // 5 right wall, high
   [5, 0.75],  // 6 left wall, high
-  [0, 0.8],   // 7 top right
-  [0, 0.2],   // 8 top left
+  [1, 0.5],   // 7 right wall, middle   (v0.2.1: was a ceiling pad)
+  [5, 0.5],   // 8 left wall, middle    (v0.2.1: was a ceiling pad)
   [2, 0.18],  // 9 right diagonal upper
   [4, 0.18],  // 10 left diagonal upper
 ];

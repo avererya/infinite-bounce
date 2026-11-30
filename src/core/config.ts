@@ -29,7 +29,7 @@ const NAMED_TIERS: Array<Omit<TierDef, 'value'>> = [
 
 export const CONFIG = {
   /** app version (keep in sync with package.json and public/sw.js; a test enforces this) */
-  appVersion: '0.2.0',
+  appVersion: '0.2.1',
   saveVersion: 3,
   saveKey: 'infinite-bounce:save',
   backupKey: 'infinite-bounce:save.bak',
@@ -45,9 +45,9 @@ export const CONFIG = {
   balls: {
     startingBalls: 1,
     capacity: 50,
-    baseCost: 25,
+    baseCost: 18,
     /** cost = baseCost * costGrowth^(ballsPurchasedThisRun) */
-    costGrowth: 1.22,
+    costGrowth: 1.25,
     radius: 8,
   },
 
@@ -149,9 +149,9 @@ export const CONFIG = {
     padRestitution: 0.95,
     ballFrictionAir: 0.0002,
     ballDensity: 0.002,
-    maxSpeed: 1050, // px/s hard clamp (anti-tunneling)
+    maxSpeed: 850, // px/s hard clamp (anti-tunneling)
     /** energized pad kick added along the pad's inward normal (px/s) */
-    padKick: 450,
+    padKick: 320,
     /** random angle jitter on pad kicks (radians, +/-) */
     padKickJitter: 0.14,
     /** slow balls resting on a pad get popped (unpaid) after this interval (s) */
@@ -208,7 +208,7 @@ export const PAD_LEVEL_COLORS = ['#7d8da3', '#4aa8ff', '#3dff9b', '#ffd84a', '#f
 /** Rebirth (prestige) tuning — all values centralized here. */
 export const PRESTIGE = {
   /** total cash earned this run required to Rebirth (NOT current cash) */
-  threshold: 50_000_000_000,
+  threshold: 7_500_000,
   /** baseCores = rewardScale × sqrt(runCashEarned / threshold); awarded = floor(baseCores × rewardMultiplier) */
   rewardScale: 5,
   /** every lifetime Core earned adds this much (additive) to the global income multiplier */
