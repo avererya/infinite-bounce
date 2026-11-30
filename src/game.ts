@@ -1,0 +1,215 @@
+import {
+  addCash, buyBall, buyPad, buyUpgrade, ballsFull, lowestPadSlot, mergeTier, recordHit, upgradeLowestPad, upgradePad,
+} from './core/actions';
+import { CONFIG, tierDef, type UpgradeId } from './core/config';
+import { bouncePowerMult, critChance, hitValue } from './core/economy';
+import { formatMoney } from './core/format';
+import { claimOffline, type OfflineReport } from './core/offline';
+import { RateTracker } from './core/rate';
+import { cloneState, newState, type GameState } from './core/state';
+import { loadGame, saveGame, wipeSave, exportString, importString, type StorageLike } from './core/save';
+import { PhysicsWorld } from './physics/world';
+import { Renderer, padColor } from './render/renderer';
+
+export interface GameEvents {
+  /** state changed through a player action (purchase etc.) */
+  changed(): void;
+  offline(report: OfflineReport): void;
+  toast(msg: string): void;
+}
+
+/** Wires state + physics + renderer together and runs the frame loop. */
+export class Game {
+  state: GameState;
+  world: PhysicsWorld;
+  rate: RateTracker;
+  private earnedThisFrame = 0;
+  private secAcc = 0;
+  private saveAcc = 0;
+  private last = 0;
+  private raf = 0;
+  private running = false;
+  fps = 0;
+  private fpsAcc = 0; private fpsFrames = 0;
+  loadError?: string;
+  recovered = false;
+  welcome: OfflineReport | null = null;
+
+  constructor(private storage: StorageLike, private renderer: Renderer, private ev: GameEvents) {
+    const loaded = loadGame(storage);
+    this.state = loaded.state;
+    this.loadError = loaded.error;
+    this.recovered = loaded.recoveredFromBackup;
+    this.rate = new RateTracker(this.state.rate);
+    this.world = this.makeWorld();
+    this.applyState();
+    if (!loaded.fresh) this.handleOffline();
+    else this.persist();
+  }
+
+  private makeWorld(): PhysicsWorld {
+    return new PhysicsWorld({
+      rng: Math.random,
+      recordTrails: true,
+      onPadHit: (h) => this.onPadHit(h.slot, h.tier, h.x, h.y),
+    });
+  }
+
+  private onPadHit(slot: number, tier: number, x: number, y: number) {
+    const s = this.state;
+    const level = s.padLevels[slot];
+    if (level === undefined) return;
+    const crit = Math.random() < critChance(s.upgrades.critChance);
+    const v = hitValue(s, tier, level, crit);
+    recordHit(s, v, crit);
+    this.earnedThisFrame += v;
+    this.renderer.flashPad(slot);
+    this.renderer.addFloat(x, y, (crit ? '★' : '') + '+' + formatMoney(v), crit ? '#ffd84a' : padColor(level) === '#7d8da3' ? '#cfe3ff' : padColor(level), crit);
+  }
+
+  /** push authoritative state into physics (after load/purchase/merge) */
+  applyState() {
+    this.world.setPadCount(this.state.padLevels.length);
+    this.world.bouncePower = bouncePowerMult(this.state.upgrades.bouncePower);
+    this.world.syncBalls(this.state.balls);
+    this.renderer.opts = { ...this.state.settings };
+  }
+
+  // ---------- lifecycle ----------
+  start() {
+    if (this.running) return;
+    this.running = true;
+    this.last = performance.now();
+    const loop = (t: number) => {
+      if (!this.running) return;
+      const dt = Math.min(0.25, Math.max(0, (t - this.last) / 1000));
+      this.last = t;
+      this.frame(dt);
+      this.raf = requestAnimationFrame(loop);
+    };
+    this.raf = requestAnimationFrame(loop);
+  }
+
+  stop() { this.running = false; cancelAnimationFrame(this.raf); }
+
+  private frame(dt: number) {
+    this.world.step(dt);
+    this.renderer.draw(this.world, this.state.padLevels, dt);
+    this.rate.tick(dt, this.earnedThisFrame);
+    this.earnedThisFrame = 0;
+    this.secAcc += dt;
+    if (this.secAcc >= 1) {
+      const whole = Math.floor(this.secAcc);
+      this.secAcc -= whole;
+      this.state.lifetime.playSeconds += whole;
+      this.state.run.playSeconds += whole;
+      this.state.lastActive = Date.now();
+    }
+    this.saveAcc += dt;
+    if (this.saveAcc >= CONFIG.save.autosaveSeconds) { this.saveAcc = 0; this.persist(); }
+    this.fpsAcc += dt; this.fpsFrames++;
+    if (this.fpsAcc >= 0.5) { this.fps = this.fpsFrames / this.fpsAcc; this.fpsAcc = 0; this.fpsFrames = 0; }
+  }
+
+  persist(): boolean {
+    this.state.lastActive = Date.now();
+    const ok = saveGame(this.storage, this.state);
+    if (!ok) this.ev.toast('Could not save (storage full or blocked)');
+    return ok;
+  }
+
+  /** Called on load and when the tab becomes visible again. */
+  handleOffline() {
+    const report = claimOffline(this.state, Date.now());
+    this.persist(); // persist immediately so a reload cannot claim twice
+    if (report.awarded) { this.welcome = report; this.ev.offline(report); }
+    this.ev.changed();
+  }
+
+  onHidden() { this.persist(); }
+  onVisible() { this.handleOffline(); this.last = performance.now(); }
+
+  // ---------- player actions ----------
+  private done(msg?: string) {
+    this.applyState();
+    this.persist();
+    if (msg) this.ev.toast(msg);
+    this.ev.changed();
+  }
+
+  buyBall(): boolean {
+    if (ballsFull(this.state)) { this.ev.toast('Chamber is at capacity — merge balls to free a slot'); return false; }
+    const id = buyBall(this.state);
+    if (id === null) return false;
+    this.done();
+    return true;
+  }
+
+  buyPad(): boolean {
+    const slot = buyPad(this.state);
+    if (slot === null) return false;
+    this.done();
+    return true;
+  }
+
+  upgradePad(slot?: number): boolean {
+    const target = slot ?? lowestPadSlot(this.state);
+    const ok = slot === undefined ? upgradeLowestPad(this.state) !== null : upgradePad(this.state, target);
+    if (ok) { this.renderer.flashPad(target); this.done(); }
+    return ok;
+  }
+
+  buyUpgrade(id: UpgradeId, count: number | 'max'): boolean {
+    const n = buyUpgrade(this.state, id, count);
+    if (n > 0) this.done();
+    return n > 0;
+  }
+
+  merge(tier: number, all = false): number {
+    let n = 0;
+    for (;;) {
+      const r = mergeTier(this.state, tier);
+      if (!r) break;
+      this.world.mergeBodies(r.removed[0], r.removed[1], r.created, r.tier);
+      n++;
+      if (!all) break;
+    }
+    if (n > 0) { this.done(); this.ev.toast(`Merged into ${n} × ${tierDef(tier + 1).name}`); }
+    return n;
+  }
+
+  setSetting<K extends keyof GameState['settings']>(k: K, v: GameState['settings'][K]) {
+    this.state.settings[k] = v;
+    this.renderer.opts = { ...this.state.settings };
+    this.persist();
+    this.ev.changed();
+  }
+
+  // ---------- save management ----------
+  exportSave(): string { this.persist(); return exportString(this.state); }
+
+  /** throws SaveError on invalid input; on success replaces state */
+  importSave(text: string) {
+    const st = importString(text);
+    this.replaceState(st);
+    this.persist();
+  }
+
+  resetAll() {
+    wipeSave(this.storage);
+    this.replaceState(newState());
+    this.persist();
+  }
+
+  private replaceState(st: GameState) {
+    this.state = st;
+    this.rate = new RateTracker(st.rate);
+    // rebuild physics from scratch
+    this.world = this.makeWorld();
+    this.applyState();
+    this.ev.changed();
+  }
+
+  snapshot(): GameState { return cloneState(this.state); }
+  addCheatCash(n: number) { addCash(this.state, n); }
+}

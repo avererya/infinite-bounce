@@ -1,0 +1,135 @@
+import { describe, expect, it } from 'vitest';
+import { buyBall, buyPad, buyUpgrade, mergeTier } from '../src/core/actions';
+import { CONFIG } from '../src/core/config';
+import {
+  SaveError, deserialize, exportString, importString, loadGame, sanitizeState, saveGame, serialize, wipeSave, type StorageLike,
+} from '../src/core/save';
+import { newState } from '../src/core/state';
+
+function memStorage(): StorageLike & { data: Map<string, string> } {
+  const data = new Map<string, string>();
+  return { data, getItem: (k) => data.get(k) ?? null, setItem: (k, v) => void data.set(k, v), removeItem: (k) => void data.delete(k) };
+}
+
+function progressed() {
+  const s = newState(1000);
+  s.cash = 1e6;
+  for (let i = 0; i < 6; i++) buyBall(s);
+  buyPad(s); buyPad(s);
+  buyUpgrade(s, 'ballValue', 3); buyUpgrade(s, 'critChance', 2);
+  mergeTier(s, 1);
+  s.padLevels[1] = 4;
+  s.rate = { ema: 12.5, seconds: 400 };
+  s.lifetime.cashEarned = 123456; s.run.cashEarned = 4567;
+  s.settings.trails = false;
+  return s;
+}
+
+describe('save round trip', () => {
+  it('preserves all progression', () => {
+    const s = progressed();
+    const back = deserialize(serialize(s), 5000);
+    expect(back.cash).toBe(s.cash);
+    expect(back.balls).toEqual(s.balls);
+    expect(back.ballsPurchased).toBe(s.ballsPurchased);
+    expect(back.padLevels).toEqual(s.padLevels);
+    expect(back.upgrades).toEqual(s.upgrades);
+    expect(back.lifetime).toEqual(s.lifetime);
+    expect(back.run).toEqual(s.run);
+    expect(back.rate).toEqual(s.rate);
+    expect(back.lastActive).toBe(s.lastActive);
+    expect(back.settings).toEqual(s.settings);
+    expect(back.nextBallId).toBeGreaterThan(Math.max(...s.balls.map((b) => b.id)));
+  });
+  it('localStorage save/load with backup rotation', () => {
+    const st = memStorage();
+    const s = progressed();
+    expect(saveGame(st, s)).toBe(true);
+    expect(loadGame(st).state.cash).toBe(s.cash);
+    s.cash += 50;
+    saveGame(st, s);
+    expect(st.data.has(CONFIG.backupKey)).toBe(true);
+    // corrupt the main save: should recover from backup
+    st.data.set(CONFIG.saveKey, '{not json');
+    const r = loadGame(st);
+    expect(r.recoveredFromBackup).toBe(true);
+    expect(r.fresh).toBe(false);
+    expect(r.state.balls.length).toBe(s.balls.length);
+  });
+  it('starts fresh when nothing is stored, or everything is corrupted', () => {
+    const st = memStorage();
+    expect(loadGame(st).fresh).toBe(true);
+    st.data.set(CONFIG.saveKey, 'garbage'); st.data.set(CONFIG.backupKey, '[]');
+    const r = loadGame(st);
+    expect(r.fresh).toBe(true);
+    expect(r.error).toBeTruthy();
+    expect(r.state.balls).toHaveLength(1);
+  });
+  it('save failure is reported, not thrown', () => {
+    const bad: StorageLike = { getItem: () => null, setItem: () => { throw new Error('quota'); }, removeItem: () => {} };
+    expect(saveGame(bad, newState())).toBe(false);
+  });
+  it('wipeSave removes both keys', () => {
+    const st = memStorage(); saveGame(st, newState()); saveGame(st, newState());
+    wipeSave(st);
+    expect(st.data.size).toBe(0);
+  });
+});
+
+describe('validation', () => {
+  it('rejects non-saves', () => {
+    expect(() => deserialize('nope')).toThrow(SaveError);
+    expect(() => deserialize('{"hello":1}')).toThrow(SaveError);
+    expect(() => deserialize('{"v":1,"state":null}')).toThrow(SaveError);
+    expect(() => deserialize(JSON.stringify({ v: 999, state: {} }))).toThrow(/newer/);
+    expect(() => deserialize(JSON.stringify({ v: 0, state: {} }))).toThrow(SaveError);
+  });
+  it('sanitizes hostile or damaged values', () => {
+    const st = sanitizeState({
+      cash: -50, balls: [{ id: 1, tier: 99 }, { id: 1, tier: -3 }, null, { id: 'x', tier: 'y' }],
+      padLevels: [0, 'a', 3, 1e9, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1], upgrades: { ballValue: -4, bouncePower: 9999, nope: 5 },
+      lifetime: { cashEarned: NaN }, rate: { ema: Infinity, seconds: -1 }, lastActive: 'tomorrow',
+    }, 777);
+    expect(st.cash).toBe(0);
+    expect(st.balls.every((b) => b.tier >= 1 && b.tier <= CONFIG.tiers.maxTier)).toBe(true);
+    expect(new Set(st.balls.map((b) => b.id)).size).toBe(st.balls.length);
+    expect(st.padLevels.length).toBeLessThanOrEqual(11);
+    expect(st.padLevels.every((l) => l >= 1)).toBe(true);
+    expect(st.upgrades.ballValue).toBe(0);
+    expect(st.upgrades.bouncePower).toBe(CONFIG.upgrades.bouncePower.maxLevel);
+    expect(st.lifetime.cashEarned).toBe(0);
+    expect(Number.isFinite(st.rate.ema)).toBe(true);
+    expect(st.lastActive).toBe(777);
+  });
+  it('never leaves the player without a ball', () => {
+    expect(sanitizeState({ balls: [null] }).balls.length).toBe(1);
+  });
+  it('requires ball inventory', () => {
+    expect(() => sanitizeState({ cash: 5 })).toThrow(SaveError);
+  });
+});
+
+describe('export / import', () => {
+  it('round trips', () => {
+    const s = progressed();
+    const text = exportString(s);
+    expect(text.startsWith('IB1.')).toBe(true);
+    const back = importString(text);
+    expect(back.cash).toBe(s.cash);
+    expect(back.padLevels).toEqual(s.padLevels);
+  });
+  it('detects tampering / corruption', () => {
+    const text = exportString(progressed());
+    const parts = text.split('.');
+    const flipped = parts[0] + '.' + parts[1] + '.' + parts[2].replace(/A/, 'B').replace(/Q/, 'R');
+    expect(() => importString(flipped === text ? text.slice(0, -4) + 'AAAA' : flipped)).toThrow(SaveError);
+    expect(() => importString('IB1.00000000.!!!')).toThrow(SaveError);
+    expect(() => importString('hello world')).toThrow(SaveError);
+    expect(() => importString('')).toThrow(SaveError);
+  });
+  it('accepts raw JSON saves and tolerates whitespace', () => {
+    const s = progressed();
+    expect(importString('  ' + serialize(s) + '\n').cash).toBe(s.cash);
+    expect(importString('\n' + exportString(s) + '  ').cash).toBe(s.cash);
+  });
+});

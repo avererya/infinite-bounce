@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#0b0e13" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="description" content="Infinite Bounce - a physics-based incremental idle game." />
+  <link rel="manifest" href="./manifest.webmanifest" />
+  <link rel="icon" href="./icon.svg" type="image/svg+xml" />
+  <link rel="apple-touch-icon" href="./icons/icon-192.png" />
+  <title>Infinite Bounce</title>
+</head>
+<body>
+  <div id="app">
+    <header id="hud">
+      <div class="hud-main">
+        <div class="hud-cash"><span class="hud-label">CASH</span><span id="hud-cash">$0</span></div>
+        <div class="hud-rate"><span class="hud-label">PER SEC</span><span id="hud-rate">$0/s</span></div>
+      </div>
+      <div class="hud-chips">
+        <div class="chip"><span class="chip-k">Balls</span><span id="hud-balls">1/50</span></div>
+        <div class="chip"><span class="chip-k">Pads</span><span id="hud-pads">1/11</span></div>
+        <div class="chip"><span class="chip-k">Best</span><span id="hud-tier">Standard</span></div>
+        <div class="chip"><span class="chip-k">Run</span><span id="hud-run">$0</span></div>
+      </div>
+    </header>
+
+    <main id="screens">
+      <section id="screen-machine" class="screen active">
+        <div id="chamber"><canvas id="game"></canvas><div id="fps" class="fps hidden"></div></div>
+        <div id="actions">
+          <button id="btn-ball" class="act"><span class="act-t">Add Ball</span><span class="act-s" id="btn-ball-s"></span></button>
+          <button id="btn-pad" class="act"><span class="act-t">Add Pad</span><span class="act-s" id="btn-pad-s"></span></button>
+          <button id="btn-merge" class="act"><span class="act-t">Merge</span><span class="act-s" id="btn-merge-s"></span></button>
+          <button id="btn-uppad" class="act"><span class="act-t">Upgrade Pad</span><span class="act-s" id="btn-uppad-s"></span></button>
+        </div>
+      </section>
+      <section id="screen-upgrades" class="screen">
+        <div class="panel-head"><h2>Upgrades</h2>
+          <div class="seg" id="bulk-seg"><button data-q="1" class="on">x1</button><button data-q="10">x10</button><button data-q="100">x100</button><button data-q="max">Max</button></div>
+        </div>
+        <div id="upgrade-list" class="list"></div>
+        <p class="note">Regular upgrades will reset during future prestige events.</p>
+      </section>
+      <section id="screen-stats" class="screen"><div class="panel-head"><h2>Statistics</h2></div><div id="stats-body" class="list"></div></section>
+      <section id="screen-settings" class="screen"><div class="panel-head"><h2>Settings</h2></div><div id="settings-body" class="list"></div></section>
+    </main>
+
+    <nav id="nav">
+      <button data-screen="machine" class="on"><i>⚙</i><span>Machine</span></button>
+      <button data-screen="upgrades"><i>▲</i><span>Upgrades</span></button>
+      <button data-screen="stats"><i>≡</i><span>Stats</span></button>
+      <button data-screen="settings"><i>✦</i><span>Settings</span></button>
+    </nav>
+  </div>
+
+  <div id="sheet" class="sheet hidden" role="dialog" aria-modal="true"><div class="sheet-card"><div id="sheet-body"></div></div></div>
+  <div id="modal" class="modal hidden" role="dialog" aria-modal="true"><div class="modal-card"><div id="modal-body"></div></div></div>
+  <div id="toast" class="toast hidden"></div>
+  <script type="module" src="/src/main.ts"></script>
+</body>
+</html>

@@ -1,0 +1,81 @@
+# Infinite Bounce
+
+A mobile-first, physics-based incremental idle game. Balls bounce around an industrial chamber; every time one strikes an active bounce pad you earn cash. Reinvest in more balls, more pads, higher-tier balls, pad levels and upgrades. **No ads, no microtransactions, no accounts, no backend.**
+
+Status: **v0.1** (playable core loop). Prestige, the skill tree and other future systems are documented in [GAME_DESIGN.md](GAME_DESIGN.md) but deliberately **not** implemented.
+
+## Stack
+
+TypeScript · Vite · Matter.js (physics) · Canvas 2D (rendering) · vanilla DOM UI · hand-written PWA (manifest + service worker) · localStorage saves · Vitest.
+
+## Quick start
+
+```bash
+npm install
+npm run dev          # http://localhost:5173 (open on a phone via your LAN IP to test touch)
+npm test             # 91 automated tests
+npm run typecheck    # tsc --noEmit
+npm run build        # type-check + production build into dist/
+npm run preview      # serve dist/ locally (service worker only registers in production builds)
+```
+
+Dev/analysis tools:
+
+| Command | What it does |
+|---|---|
+| `npm run sim [-- --minutes 120]` | Headless **economy simulator**: runs 6 purchasing strategies against the measured physics hit-rate model and prints pacing milestones and income curves. |
+| `npm run measure [-- --seconds 150]` | Runs the **real physics headlessly** for a grid of ball/pad counts and regenerates `src/core/measured.ts` (hit rates the simulator relies on). Re-run after changing physics or geometry. |
+| `npm run bench` | Physics CPU cost + stability at 20…150 balls (headless). |
+| `npm run icons` | Regenerates PNG icons in `public/icons/` (pure Node, no deps). |
+| `npx tsx scripts/browser-check.ts` | Puppeteer smoke test in headless Chrome against `npm run preview` (needs `puppeteer-core`, already a devDependency, and a Chrome at `$CHROME_PATH` or `/usr/bin/google-chrome`). |
+
+## Deploying to Cloudflare Pages
+
+**Git integration (recommended)** — Workers & Pages → Create → Pages → Connect to Git → choose the repo:
+
+| Setting | Value |
+|---|---|
+| Framework preset | Vite (or None) |
+| Build command | `npm run build` |
+| Build output directory | `dist` |
+| Root directory | *(blank)* |
+| Production branch | `main` |
+| Environment variable | `NODE_VERSION` = `22` |
+
+The build uses relative asset paths (`base: './'`), so it works on `*.pages.dev` and custom domains with no changes. `public/_headers` sets sensible cache headers (immutable hashed assets; `no-cache` for `index.html`, `sw.js`, and the manifest so updates roll out promptly).
+
+**Direct upload** (no Git):
+
+```bash
+npm run build
+npx wrangler pages deploy dist --project-name infinite-bounce
+```
+
+After deploying, open the site on a phone and use *Add to Home Screen* to install the PWA.
+
+## Project layout
+
+```
+src/
+  core/        config.ts (ALL balance), economy.ts, actions.ts, state.ts, save.ts, offline.ts,
+               rate.ts, format.ts, measured.ts (generated)
+  physics/     geometry.ts (chamber + pad slots), world.ts (Matter.js), rng.ts
+  render/      renderer.ts (Canvas 2D)
+  ui/          ui.ts, styles.css
+  sim/         simulator.ts, hitmodel.ts, measure.ts   (headless economy tooling)
+  game.ts      wires state + physics + renderer, frame loop, autosave, offline claim
+  main.ts      bootstrap, service worker, lifecycle events
+scripts/       measure, sim, bench, icons, browser-check (+ dev tuning helpers)
+tests/         vitest suites
+public/        manifest, service worker, icons, _headers
+```
+
+## Controls
+
+* **Add Ball / Add Pad / Merge / Upgrade Pad** buttons along the bottom of the Machine screen.
+* **Tap a pad (or an empty slot)** in the chamber to inspect it: level, multiplier, next multiplier, upgrade cost.
+* **Merge** opens a sheet listing every tier that has matching pairs; merge one pair or all of a tier.
+* **Upgrades** tab: repeatable upgrades with ×1 / ×10 / ×100 / Max purchasing.
+* **Settings**: effects toggles, FPS overlay, save export/import, and a confirmed full reset.
+
+See [CHANGELOG.md](CHANGELOG.md) for release notes and [GAME_DESIGN.md](GAME_DESIGN.md) for design decisions, economy tables, measured results, and the roadmap.

@@ -1,0 +1,121 @@
+# Infinite Bounce — Game Design
+
+Living design document: confirmed decisions, implementation decisions/deviations, economy, measurements, and the future roadmap.
+
+## 1. Pillars
+
+1. Satisfying physics — it should be pleasant to just watch dozens of balls.
+2. Reliable cash — every payout is a real, visible impact.
+3. Meaningful progression — frequent early upgrades, long-term depth.
+4. Mobile usability — portrait, thumb-reachable, large targets.
+5. Save reliability — never lose progress; never double-pay offline.
+6. No monetization of any kind.
+
+## 2. Confirmed decisions (from the v0.1 brief)
+
+* Balls are permanent assets; purchase cost scales with **balls purchased this run**; merging never lowers the count or resets cost scaling.
+* Merging is free, voluntary, same-tier pair → next tier, frees a capacity slot. **No auto-merge in v0.1.**
+* Tier value = 3× previous (Standard $1 … Plasma $2,187). Ball sizes are identical across tiers.
+* Capacity 50 (config), architecture tested to 100+ (see §6).
+* Pad multipliers 1/2/4/8/16× and beyond (×2 per level). "Upgrade Pad" targets lowest level, ties → lowest slot index.
+* Cash/hit = ball × pad × regular × permanent × boost × crit (permanent & boost = 1 in v0.1; hook is `getModifiers()` in `core/economy.ts`).
+* Crit: 5 % chance, 2× payout, both upgradeable; crits only affect income, never physics.
+* Offline: 4 h cap, 50 % of the saved representative rate, computed mathematically, persisted immediately.
+* Regular upgrades will reset on prestige; individual pad levels and global Pad Efficiency are separate multiplicative systems.
+
+## 3. Implementation decisions & deviations
+
+| Topic | Decision | Why |
+|---|---|---|
+| Pad slots | **11** slots (brief: ~10–12). Activation order: bottom → lower diagonals → low walls → high walls → top corners → upper diagonals. | Fits the chamber without crowding; the open centre stays unobstructed. |
+| Starter pad | Bottom pad is wider (104 px vs 56 px). | A single 56 px pad gave ~0.28 hits/s for one ball, making the first minute sluggish. |
+| Energized bounce | On a paid impact the ball gets an extra velocity kick along the pad's inward normal with ±8° jitter, scaled by Bounce Power, then the global speed clamp. | Pads must "provide energized bounces" and sustain motion against inelastic ball-ball collisions. |
+| Resting contact | A slow ball resting on a pad is popped (**unpaid**) every 0.5 s. Its fall back onto the pad is a normal paid impact if fast enough (≥ 60 px/s). | Without it, 50 balls pile up on few pads and stop circulating (measured: 50 balls / 5 pads → 54 % of ball-time nearly stationary; with it → 3 %). Income still requires a genuine impact; the cooldown (0.12 s per ball-pad pair) bounds it. |
+| Recycling | Ball slower than 40 px/s for 1.6 s, slower than 120 px/s for 5 s, or outside the chamber → teleported to the dispenser. | Spec: recycle stuck / low-momentum / escaped balls. |
+| Max tier | Config `tiers.maxTier = 8`. Value/name/colour generation already supports more. | Spec lists eight tiers; raising the constant is all that is needed to extend. |
+| Representative rate | Bias-corrected EMA (τ = 60 s) of per-second income, persisted. Needs ≥ 30 s of sampled play before offline pays. | Stable vs. spikes; new saves earn nothing offline until they have history. |
+| Offline trigger | On load and on tab-visible, `now − lastActive`; under 30 s ignored; negative time ignored and `lastActive` reset. `lastActive` is stamped in the same mutation as the award and saved immediately. | Prevents double claims across refreshes. |
+| Persistent contact | Payout needs: ball–pad collision *start*, approach speed ≥ 60 px/s into the pad, and the per-pair cooldown. | Matches "no duplicate income from persistent contacts". |
+| UI framework | None (vanilla DOM). | "Lightweight framework if appropriate" — five screens don't need one; bundle is 42 KB gzip including Matter.js. |
+| PWA | Hand-written manifest + service worker (cache-first shell, network-first navigation). | Avoids a plugin dependency; tiny and auditable. |
+| Number format | K M B T Qa Qi Sx Sp Oc No Dc, then scientific. | |
+| Save format | JSON envelope `{v, savedAt, state}`; export = `IB1.<checksum>.<base64>`. Migrations table exists (`MIGRATIONS`), v1 only so far. Previous good save kept as a backup slot. | |
+
+## 4. Economy
+
+All values live in `src/core/config.ts`.
+
+### Formulas
+* Ball cost: `8 × 1.4^(ballsPurchasedThisRun)`
+* Pad cost (n-th additional pad): `250 × 4^(n−1)`
+* Pad upgrade (level L→L+1): `200 × 8^(L−1)`; pad multiplier `2^(L−1)`
+* Regular upgrade cost at level L: `baseCost × growth^L`
+
+| Upgrade | Base cost | Growth | Effect per level | Cap |
+|---|---|---|---|---|
+| Ball Value | $3 | 1.9 | +30 % (additive: 1 + 0.30·L) | none |
+| Pad Efficiency | $40 | 2.0 | +25 % | none |
+| Bounce Power | $100 | 2.0 | +5 % kick strength | level 20 (×2.0 hard clamp) |
+| Critical Chance | $150 | 2.2 | +2 % (starts 5 %) | level 35 / 75 % |
+| Critical Multiplier | $250 | 2.2 | +0.2× (starts 2×) | none |
+
+### How the numbers were chosen
+1. `scripts/measure.ts` runs the real physics and records total paid hits/second for 1…50 balls × 1…11 pads (150 s runs) and the share of hits per pad slot → `src/core/measured.ts` (sample: 1 ball/1 pad ≈ 0.4 hits/s; 50 balls/1 pad ≈ 20; 50 balls/11 pads ≈ 44).
+2. `src/sim/simulator.ts` converts a game state into expected $/s from that table (`hits × mean ball value × Σ share·padMult × regular × crit`) and plays strategies second by second.
+3. Costs were tuned by hand and by a throw-away random search against pacing targets; the final values were chosen by reading the simulator output, not just the search score.
+
+### Strategies simulated
+`balls` (buy balls, merge only when full) · `merge` (merge immediately) · `pads` (new pads first) · `padlevels` (upgrade pads first) · `balanced` (even spend across categories, merges once ≥ 10 balls) · `roi` (greedy income-gain per cost; a reference, myopic: it never buys pads).
+
+### Results (120 simulated minutes, `npm run sim`, perfect-reaction players)
+
+| Milestone (typical "balanced" player) | Target | Simulated |
+|---|---|---|
+| First affordable upgrade | 5–15 s | ≈ 8 s available (cheapest upgrade $3); the strategy itself first buys a ball at 20 s |
+| First extra ball | 15–30 s | 20 s |
+| First extra pad | 1–2 min | 2 min 7 s |
+| First merge | 2–3 min | 3 min 54 s (merging is *possible* at 20 s; this strategy waits for 10 balls) |
+| Tier 4 ball | 10–20 min | 11 min |
+| First prestige gate ($1M run earnings) | 30–60 min | **8–9 min** ← faster than target |
+
+Strategy comparison, income at 60 min: balls ≈ $290K/s · pads ≈ $566K/s · padlevels ≈ $911K/s · balanced ≈ $35M/s · merge ≈ $71M/s.
+
+**Honest assessment:** early pacing (first ~12 minutes) matches the targets. After that, growth is faster than the brief's targets (the $1M gate arrives in ≈ 9–24 minutes depending on strategy) and **merging is a very strong lever** — a merge-first strategy ends up 2–3 orders of magnitude ahead of one that only buys balls. All five upgrade categories and pad levels are purchased by every strategy (none is irrelevant), and the many-balls playstyle remains functional (it reaches 49–50 balls and keeps growing), but it is much slower. This is the main balance question to settle with real play-testing; see §7.
+
+Caveats: the simulator assumes instant purchases and the measured average hit model (no ball-specific luck); real play will be slower. Hit-rate beyond 50 balls is extrapolated linearly (optimistic) — capacity is 50 so it is unused.
+
+## 5. Physics notes
+* World 400×620 logical px, hexagonal chamber, thick static wall bodies (60 px) so fast balls cannot tunnel; pads are thin static rectangles protruding 3 px.
+* Fixed 120 Hz step (accumulator, max 8 steps/frame, backlog dropped instead of spiralling), gravity 700 px/s², ball radius 8, speed clamp 1050 px/s.
+* Ball restitution 0.92 ± 0.03, walls 0.8, pads 0.95. Matter velocities are px per 1/60 s.
+* Trails are ring buffers recorded once per frame; glow uses cached per-tier sprites with additive blending (no per-frame `shadowBlur` on balls).
+
+## 6. Performance (see README/final report for caveats)
+Headless physics cost (this server's CPU, `npm run bench`): 50 balls ≈ 3.9 ms of CPU per *simulated second* (≈ 0.065 ms per 60 Hz frame). 75 balls fine; **100 balls with only 6 pads begins to pile up** (62 % slow), with 11 pads 100 balls stay lively (6 % slow) but 150 balls do not. Raising capacity beyond ~75–100 will need more pads/energy or a larger chamber. **Not tested on physical phones.**
+
+## 7. Open questions / next balance steps
+* Slow the post-12-minute curve and/or raise the prestige threshold so the first prestige lands at 30–60 min. Roughly: with current costs a $1B gate is reached by the balanced strategy in ≈ 12–15 min; real players will be slower — pick after play-testing.
+* Decide how strong merge-first should be relative to many-balls. Options: steeper ball cost growth, a per-tier hit-efficiency tweak, or capacity/“ball synergy” nodes in the skill tree.
+* Early game: the lone starter ball earns ≈ $0.4/s, so the first upgrade is affordable at ≈ 8 s only if the player buys the $3 Ball Value upgrade first.
+
+## 8. Roadmap (documented only — NOT implemented)
+
+### Prestige & Cores
+* Permanent currency **Cores**. Eligible after a total-run-earnings threshold (proposed $1,000,000 — **must be re-balanced**, see §7).
+* `Cores = floor(5 × sqrt(totalRunEarnings / 1,000,000))`, based on run earnings, not unspent cash.
+* Resets: cash, balls & tiers, extra pads, pad levels, regular upgrades, run stats.
+* Keeps: Cores, skill tree, lifetime stats, achievements, future equipment unlocks.
+* Hooks already present: separate `run`/`lifetime` stats, `getModifiers()`, versioned saves with a migration table.
+
+### Permanent skill tree
+Branching tree with prerequisites, permanent unlocks and multi-rank nodes.
+* **Income:** permanent income multiplier, crit chance, crit multiplier, extra prestige rewards.
+* **Head Start:** starting cash, balls, ball tiers, pads.
+* **Physics:** bounce power, pad income bonuses, ball capacity, special bounce effects.
+* **Automation:** offline efficiency, offline duration, auto-merge, auto-buy balls, auto pad upgrades — all optional/configurable (players who like many balls are never forced to auto-merge).
+
+### Active boosts (free, no ads)
+Overdrive (2× income), Hyper Bounce (more bounce energy), Jackpot (higher crit chance); cooldown-based.
+
+### Expansion ideas
+Additional chamber shapes/sizes, specialised pads, collectible machines, special ball types, equipment collections, achievements, further prestige layers, expanded tree branches.

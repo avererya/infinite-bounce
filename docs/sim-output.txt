@@ -1,0 +1,26 @@
+Economy simulation: 120 simulated minutes
+
+strategy | 1st upg | 1st ball | 1st pad | 1st merge | tier4 | tier6 | tier8 | 50 balls | all pads | $1M run | earned | income/s | balls | pads | top tier
+balls | 3m 51s | 20s | 11m 15s | 1h 24m | - | - | - | - | 1h 35m | 23m 54s | $4.09B | $2.03M | 49 | 11 | 2
+merge | 3m 43s | 20s | 8m 38s | 20s | 1m 15s | 15m 51s | - | - | 37m 46s | 16m 23s | $1.8T | $846.91M | 2 | 11 | 7
+pads | 8s | 32s | 2m 6s | 1h 4m | - | - | - | - | 58m 19s | 13m 19s | $7.13B | $3.63M | 49 | 11 | 2
+padlevels | 8s | 32s | 3m 37s | 1h 8m | - | - | - | - | 1h 5m | 10m 31s | $9.73B | $4.45M | 49 | 11 | 2
+balanced | 24s | 20s | 2m 7s | 3m 54s | 11m 2s | - | - | - | 18m 20s | 8m 46s | $293.75B | $113.67M | 9 | 11 | 5
+roi | 23s | 20s | - | 20s | 1m 30s | - | - | - | - | 6m 11s | $2.69B | $711.96K | 2 | 1 | 4
+
+Final composition
+- balls: pad levels [8,8,8,8,8,8,8,8,8,8,8] tiers {"1":44,"2":5} upgrades {"ballValue":29,"padEfficiency":24,"bouncePower":20,"critChance":19,"critMultiplier":18}
+- merge: pad levels [11,11,11,11,11,11,11,11,11,11,11] tiers {"4":1,"7":1} upgrades {"ballValue":39,"padEfficiency":32,"bouncePower":20,"critChance":27,"critMultiplier":26}
+- pads: pad levels [9,9,9,9,9,8,8,8,8,8,8] tiers {"1":43,"2":6} upgrades {"ballValue":30,"padEfficiency":24,"bouncePower":20,"critChance":19,"critMultiplier":19}
+- padlevels: pad levels [9,9,9,9,9,9,9,9,9,9,9] tiers {"1":43,"2":6} upgrades {"ballValue":30,"padEfficiency":24,"bouncePower":20,"critChance":19,"critMultiplier":19}
+- balanced: pad levels [11,10,10,10,10,10,10,10,10,10,10] tiers {"1":1,"2":1,"4":6,"5":1} upgrades {"ballValue":36,"padEfficiency":30,"bouncePower":20,"critChance":24,"critMultiplier":24}
+- roi: pad levels [9] tiers {"1":1,"4":1} upgrades {"ballValue":28,"padEfficiency":22,"bouncePower":20,"critChance":18,"critMultiplier":17}
+
+Income rate ($/s) over time
+strategy | 5m | 10m | 20m | 30m | 45m | 60m | 90m | 120m
+balls | 7.18 | 76.2 | 1.39K | 19.79K | 105.18K | 290.41K | 1.01M | 2.03M
+merge | 43.3 | 480 | 32.46K | 2.09M | 28.59M | 71.19M | 491.3M | 846.91M
+pads | 81.7 | 1.37K | 30.06K | 103.9K | 366.37K | 565.63K | 1.77M | 3.63M
+padlevels | 268 | 6.54K | 78.6K | 207.8K | 435.35K | 910.71K | 1.95M | 4.45M
+balanced | 187 | 37.41K | 1.39M | 6.21M | 19.83M | 34.88M | 74.55M | 113.67M
+roi | 6.08K | 21.62K | 70.56K | 162.26K | 224.79K | 224.79K | 711.96K | 711.96K
