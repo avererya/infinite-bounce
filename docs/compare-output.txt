@@ -1,0 +1,20 @@
+
+## v0.1 (free merge)
+strategy | 5m income/s (earned, top tier, balls) | 15m income/s (earned, top tier, balls) | 30m income/s (earned, top tier, balls) | 60m income/s (earned, top tier, balls)
+merge     | 43.3 (4.48K) | 3.3K (504.28K) | 2.09M (279.21M) | 71.19M (54.75B)   [final: tier 6, 6 balls, $1M@16m, 1st merge 20s, tier4 75s]
+balls     | 7.18 (980) | 264 (51.03K) | 19.79K (4.81M) | 290.41K (219.52M)   [final: tier 1, 46 balls, $1M@24m, 1st merge -s, tier4 -s]
+pads      | 81.7 (5.72K) | 14K (1.81M) | 103.9K (52.2M) | 565.63K (662.32M)   [final: tier 1, 48 balls, $1M@13m, 1st merge -s, tier4 -s]
+padlevels | 268 (21.36K) | 30.16K (6.33M) | 207.8K (109.2M) | 910.71K (1.02B)   [final: tier 1, 47 balls, $1M@11m, 1st merge -s, tier4 -s]
+balanced  | 342 (11.54K) | 5.3M (587.67M) | 39.17M (20.39B) | 126.18M (179.77B)   [final: tier 6, 9 balls, $1M@7m, 1st merge 234s, tier4 306s]
+run-earnings gates ($1M / $100M / $1B / $10B): merge 17m/28m/34m/45m  ·  balls 24m/52m/>60m/>60m  ·  pads 14m/36m/>60m/>60m  ·  padlevels 11m/30m/60m/>60m  ·  balanced 8m/12m/17m/25m
+merge-first / balls-first income ratio: 5m ×6.0  15m ×12.5  30m ×105.5  60m ×245.1
+
+## merge cost 50×8^(T-1)
+strategy | 5m income/s (earned, top tier, balls) | 15m income/s (earned, top tier, balls) | 30m income/s (earned, top tier, balls) | 60m income/s (earned, top tier, balls)
+merge     | 5.73 (967) | 77.8 (18.05K) | 31.88K (5.01M) | 43.69M (21.14B)   [final: tier 6, 4 balls, $1M@26m, 1st merge 79s, tier4 767s]
+balls     | 7.18 (980) | 264 (51.03K) | 19.79K (4.81M) | 290.41K (219.52M)   [final: tier 1, 46 balls, $1M@24m, 1st merge -s, tier4 -s]
+pads      | 81.7 (5.72K) | 14K (1.81M) | 103.9K (52.2M) | 565.63K (662.32M)   [final: tier 1, 48 balls, $1M@13m, 1st merge -s, tier4 -s]
+padlevels | 268 (21.36K) | 30.16K (6.33M) | 207.8K (109.2M) | 910.71K (1.02B)   [final: tier 1, 47 balls, $1M@11m, 1st merge -s, tier4 -s]
+balanced  | 187 (9.8K) | 2.51M (274.99M) | 38M (17.05B) | 126.18M (168.94B)   [final: tier 6, 9 balls, $1M@9m, 1st merge 236s, tier4 457s]
+run-earnings gates ($1M / $100M / $1B / $10B): merge 27m/38m/45m/55m  ·  balls 24m/52m/>60m/>60m  ·  pads 14m/36m/>60m/>60m  ·  padlevels 11m/30m/60m/>60m  ·  balanced 9m/14m/18m/27m
+merge-first / balls-first income ratio: 5m ×0.8  15m ×0.3  30m ×1.6  60m ×150.4

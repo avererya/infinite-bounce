@@ -28,6 +28,8 @@ const NAMED_TIERS: Array<Omit<TierDef, 'value'>> = [
 ];
 
 export const CONFIG = {
+  /** app version (keep in sync with package.json and public/sw.js; a test enforces this) */
+  appVersion: '0.1.1',
   saveVersion: 1,
   saveKey: 'infinite-bounce:save',
   backupKey: 'infinite-bounce:save.bak',
@@ -47,6 +49,12 @@ export const CONFIG = {
     /** cost = baseCost * costGrowth^(ballsPurchasedThisRun) */
     costGrowth: 1.4,
     radius: 8,
+  },
+
+  merge: {
+    /** cash cost to merge two balls of tier T into one of tier T+1: baseCost * costGrowth^(T-1). Set baseCost 0 for free merging (v0.1 behaviour). */
+    baseCost: 50,
+    costGrowth: 8,
   },
 
   pads: {

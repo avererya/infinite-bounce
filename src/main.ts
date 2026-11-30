@@ -52,7 +52,13 @@ window.addEventListener('beforeunload', () => game.onHidden());
 
 // PWA service worker (production builds only)
 if ('serviceWorker' in navigator && import.meta.env.PROD) {
-  window.addEventListener('load', () => navigator.serviceWorker.register('./sw.js').catch(() => { /* offline install optional */ }));
+  // When a new service worker (new app version) takes control, reload once so the player never runs a stale cached build.
+  const hadController = !!navigator.serviceWorker.controller;
+  let reloaded = false;
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    if (hadController && !reloaded) { reloaded = true; game.persist(); location.reload(); }
+  });
+  window.addEventListener('load', () => navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' }).then((r) => r.update()).catch(() => { /* offline install optional */ }));
 }
 
 // debugging / testing hook

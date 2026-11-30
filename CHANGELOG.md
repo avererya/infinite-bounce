@@ -1,5 +1,28 @@
 # Changelog
 
+## 0.1.1 — Layout and merge improvements
+
+### Layout / visual
+* Header is now a solid opaque panel (no gradient), cash text no longer has a glow `text-shadow`, and the header sits on its own stacking layer.
+* Extra top spacing `clamp(12px, 2.4vh, 24px)` plus the safe-area inset; chamber keeps its world scale on common phone sizes (width-limited) and shrinks ≤ ~1 % on short screens.
+* Canvas is sized in whole CSS pixels (v0.1 produced fractional sizes such as 390×622.5, which the browser resamples → soft chamber/dispenser).
+* The pad-inspect sheet no longer puts a 45 % black overlay over the whole screen (it dimmed the header and chamber).
+* iOS standalone status bar style `black-translucent` → `black` (content no longer extends under the status bar); app container uses `100dvh`.
+
+### Merging
+* **Merging now costs cash:** `mergeCost(T) = 50 × 8^(T−1)` (configurable under `CONFIG.merge`; `baseCost: 0` restores free merging). T1→T2 $50 … T7→T8 ≈ $13.1M.
+* **One-tap smart Merge button** replaces the merge sheet: merges the highest-tier *affordable* matching pair, falls back to lower tiers, shows `T→T+1` and cost, disables itself (showing the cheapest cost, or "need 2 alike") when it can't act. One press = one merge; no auto-merging.
+* Merge success effect: expanding ring, sparks and a floating tier name.
+* Merge pricing is not retroactive; v0.1 saves load unchanged (save format/version untouched).
+
+### Tooling / tests
+* `npm run compare` (v0.1 vs new economy at 5/15/30/60 min), `scripts/layout-check.ts` (7 viewports × safe-area variants).
+* Fixed a simulator bug where the "balanced" strategy kept state between runs.
+* 108 automated tests (17 new/updated for merge pricing, smart selection, rapid presses, v0.1 save compatibility, version/service-worker consistency).
+
+### PWA
+* Cache name bumped to `infinite-bounce-v0.1.1`; the page now reloads once when a new service worker takes control so a stale build is never left running.
+
 ## 0.1.0 — Initial playable release
 
 ### Gameplay

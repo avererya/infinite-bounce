@@ -1,10 +1,10 @@
 import {
-  addCash, buyBall, buyPad, buyUpgrade, ballsFull, cheapestUpgrade, lowestPadSlot, mergeTier, mergeablePairs,
+  addCash, buyBall, mergeBest, planMerge, buyPad, buyUpgrade, ballsFull, cheapestUpgrade, lowestPadSlot, mergeTier, mergeablePairs,
   nextBallCost, nextPadCost, nextUpgradeCost, padsFull, upgradeAtMax, upgradePad,
 } from '../core/actions';
 import { CONFIG, UPGRADE_IDS, tierValue } from '../core/config';
 import {
-  ballValueMult, expectedCritFactor, getModifiers, padEfficiencyMult, padMultiplier, padUpgradeCost,
+  ballValueMult, expectedCritFactor, getModifiers, mergeCost, padEfficiencyMult, padMultiplier, padUpgradeCost,
 } from '../core/economy';
 import { cloneState, newState, type GameState } from '../core/state';
 import { hitsPerSecond, slotShare } from './hitmodel';
@@ -33,11 +33,13 @@ export interface Strategy {
   label: string;
   /** perform at most one purchase/merge. Return false when nothing to do (or waiting to save). */
   step(s: GameState): boolean;
+  /** clear any per-run memory (called at the start of every simulation) */
+  reset?(): void;
 }
 
+/** the one-tap Merge button: highest-tier affordable pair, one merge per call */
 function mergeLowest(s: GameState): boolean {
-  const pairs = mergeablePairs(s);
-  return pairs.length > 0 && mergeTier(s, pairs[0].tier) !== null;
+  return mergeBest(s) !== null;
 }
 
 type Item = 'ball' | 'pad' | 'padUp' | 'upgrade';
@@ -61,8 +63,13 @@ function priority(id: string, label: string, order: Item[], mergeAlways: boolean
   return {
     id, label,
     step(s) {
-      if (mergeAlways ? mergeLowest(s) : ballsFull(s) && mergeLowest(s)) return true;
       const income = incomeRate(s);
+      if (mergeAlways) {
+        if (mergeLowest(s)) return true;
+        // merge-first: if a pair exists but is not yet affordable, save for it when it is close
+        const plan = planMerge(s);
+        if (plan.kind === 'poor' && plan.cost - s.cash <= income * SAVE_HORIZON) return false;
+      } else if (ballsFull(s) && mergeLowest(s)) return true;
       let topSeen = false;
       for (const it of order) {
         const info = itemInfo(s, it);
@@ -90,6 +97,7 @@ function spendShare(): Strategy {
   const items: Item[] = ['ball', 'pad', 'padUp', 'upgrade'];
   return {
     id: 'balanced', label: 'Balanced (even spend)',
+    reset() { for (const k of items) spent[k] = 0; },
     step(s) {
       if (s.balls.length >= BALANCED_MERGE_AT && mergeLowest(s)) return true;
       const order = items.filter((i) => itemInfo(s, i).avail).sort((a, b) => spent[a] - spent[b]);
@@ -111,21 +119,19 @@ function spendShare(): Strategy {
   };
 }
 
-/** Greedy best income-gain-per-cost across everything (merges are free so always taken if they help). */
+/** Greedy best income-gain-per-cost across everything (merges included, at their cash cost). */
 function roi(): Strategy {
   return {
     id: 'roi', label: 'Greedy ROI optimizer (reference)',
     step(s) {
       const base = incomeRate(s);
-      // free merges that raise income
-      for (const { tier } of mergeablePairs(s)) {
-        const t = cloneState(s);
-        mergeTier(t, tier);
-        if (incomeRate(t) > base) { mergeTier(s, tier); return true; }
-      }
       type Cand = { cost: number; gain: number; buy: () => boolean };
       const cands: Cand[] = [];
       const gain = (f: (t: GameState) => void) => { const t = cloneState(s); f(t); return incomeRate(t) - base; };
+      for (const { tier } of mergeablePairs(s)) {
+        const cost = mergeCost(tier);
+        cands.push({ cost, gain: gain((t) => { t.cash = 1e300; mergeTier(t, tier); }), buy: () => mergeTier(s, tier) !== null });
+      }
       if (!ballsFull(s)) cands.push({ cost: nextBallCost(s), gain: gain((t) => { t.balls.push({ id: 9e6, tier: 1 }); }), buy: () => buyBall(s) !== null });
       if (!padsFull(s)) cands.push({ cost: nextPadCost(s), gain: gain((t) => { t.padLevels.push(1); }), buy: () => buyPad(s) !== null });
       { const slot = lowestPadSlot(s); cands.push({ cost: padUpgradeCost(s.padLevels[slot]), gain: gain((t) => { t.padLevels[slot]++; }), buy: () => upgradePad(s, slot) }); }
@@ -164,6 +170,7 @@ export interface SimResult {
 }
 
 export function simulate(strategy: Strategy, seconds = 7200, dt = 1, state: GameState = newState(0)): SimResult {
+  strategy.reset?.();
   const s = state;
   const ms: Milestones = {};
   const samples: SimResult['samples'] = [];
@@ -182,7 +189,7 @@ export function simulate(strategy: Strategy, seconds = 7200, dt = 1, state: Game
     mark('balls50', s.balls.length >= CONFIG.balls.capacity);
     mark('allPads', padsFull(s));
     mark('earned1M', s.run.cashEarned >= 1e6);
-    if (t % 300 === 0) samples.push({ t, income: incomeRate(s), earned: s.run.cashEarned });
+    if (t % 60 === 0) samples.push({ t, income: incomeRate(s), earned: s.run.cashEarned });
   }
   const tiers: Record<number, number> = {};
   for (const b of s.balls) tiers[b.tier] = (tiers[b.tier] ?? 0) + 1;

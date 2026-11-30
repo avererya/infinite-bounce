@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { buyBall, buyPad, buyUpgrade, mergeTier } from '../src/core/actions';
+import { buyBall, buyPad, buyUpgrade, mergeBest, mergeTier, planMerge } from '../src/core/actions';
+import { mergeCost } from '../src/core/economy';
 import { CONFIG } from '../src/core/config';
 import {
   SaveError, deserialize, exportString, importString, loadGame, sanitizeState, saveGame, serialize, wipeSave, type StorageLike,
@@ -17,7 +18,7 @@ function progressed() {
   for (let i = 0; i < 6; i++) buyBall(s);
   buyPad(s); buyPad(s);
   buyUpgrade(s, 'ballValue', 3); buyUpgrade(s, 'critChance', 2);
-  mergeTier(s, 1);
+  s.cash += 1000; mergeTier(s, 1);
   s.padLevels[1] = 4;
   s.rate = { ema: 12.5, seconds: 400 };
   s.lifetime.cashEarned = 123456; s.run.cashEarned = 4567;
@@ -131,5 +132,43 @@ describe('export / import', () => {
     const s = progressed();
     expect(importString('  ' + serialize(s) + '\n').cash).toBe(s.cash);
     expect(importString('\n' + exportString(s) + '  ').cash).toBe(s.cash);
+  });
+});
+
+describe('v0.1 save compatibility', () => {
+  // A save exactly as written by v0.1.0 (no merge-cost fields exist in the save format).
+  const v01 = JSON.stringify({
+    v: 1, savedAt: 1_700_000_000_000,
+    state: {
+      version: 1, cash: 12345.5,
+      balls: [{ id: 1, tier: 1 }, { id: 5, tier: 3 }, { id: 6, tier: 3 }, { id: 7, tier: 2 }], nextBallId: 8, ballsPurchased: 11,
+      padLevels: [3, 2, 2], upgrades: { ballValue: 4, padEfficiency: 2, bouncePower: 1, critChance: 3, critMultiplier: 0 },
+      lifetime: { cashEarned: 99999, hits: 500, crits: 20, ballsBought: 11, padsBought: 2, padUpgrades: 4, upgradesBought: 10, merges: 6, playSeconds: 900, highestTier: 3, biggestHit: 40 },
+      run: { cashEarned: 99999, hits: 500, crits: 20, ballsBought: 11, padsBought: 2, padUpgrades: 4, upgradesBought: 10, merges: 6, playSeconds: 900, highestTier: 3, biggestHit: 40 },
+      rate: { ema: 33, seconds: 900 }, lastActive: 1_700_000_000_000, lastOfflineClaim: 0,
+      settings: { trails: true, floatingText: true, reducedEffects: false, showFps: false },
+    },
+  });
+  it('loads unchanged: progression preserved, nothing retroactively charged', () => {
+    const s = deserialize(v01, 1_700_000_100_000);
+    expect(s.cash).toBe(12345.5);
+    expect(s.balls.map((b) => b.tier)).toEqual([1, 3, 3, 2]);
+    expect(s.ballsPurchased).toBe(11);
+    expect(s.padLevels).toEqual([3, 2, 2]);
+    expect(s.lifetime.merges).toBe(6);
+    expect(s.upgrades.ballValue).toBe(4);
+  });
+  it('the player can merge the loaded pair at the new price', () => {
+    const s = deserialize(v01);
+    const plan = planMerge(s);
+    expect(plan).toMatchObject({ kind: 'ready', tier: 3 });
+    const before = s.cash;
+    mergeBest(s);
+    expect(s.cash).toBe(before - mergeCost(3));
+  });
+  it('saves written now still load (round trip) and the save version is unchanged', () => {
+    expect(CONFIG.saveVersion).toBe(1);
+    const s = deserialize(v01);
+    expect(deserialize(serialize(s)).balls).toEqual(s.balls);
   });
 });

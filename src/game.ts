@@ -1,5 +1,5 @@
 import {
-  addCash, buyBall, buyPad, buyUpgrade, ballsFull, lowestPadSlot, mergeTier, recordHit, upgradeLowestPad, upgradePad,
+  addCash, buyBall, buyPad, buyUpgrade, ballsFull, lowestPadSlot, mergeBest, recordHit, upgradeLowestPad, upgradePad,
 } from './core/actions';
 import { CONFIG, tierDef, type UpgradeId } from './core/config';
 import { bouncePowerMult, critChance, hitValue } from './core/economy';
@@ -165,17 +165,15 @@ export class Game {
     return n > 0;
   }
 
-  merge(tier: number, all = false): number {
-    let n = 0;
-    for (;;) {
-      const r = mergeTier(this.state, tier);
-      if (!r) break;
-      this.world.mergeBodies(r.removed[0], r.removed[1], r.created, r.tier);
-      n++;
-      if (!all) break;
-    }
-    if (n > 0) { this.done(); this.ev.toast(`Merged into ${n} × ${tierDef(tier + 1).name}`); }
-    return n;
+  /** One tap = exactly one merge: the highest-tier affordable matching pair. */
+  mergeBest(): boolean {
+    const r = mergeBest(this.state);
+    if (!r) return false;
+    const ball = this.world.mergeBodies(r.removed[0], r.removed[1], r.created, r.tier);
+    this.renderer.mergeBurst(ball.body.position.x, ball.body.position.y, tierDef(r.tier).glow, tierDef(r.tier).color);
+    this.renderer.addFloat(ball.body.position.x, ball.body.position.y - 14, `${tierDef(r.tier).name}!`, tierDef(r.tier).color, true);
+    this.done();
+    return true;
   }
 
   setSetting<K extends keyof GameState['settings']>(k: K, v: GameState['settings'][K]) {

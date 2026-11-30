@@ -13,7 +13,7 @@ TypeScript · Vite · Matter.js (physics) · Canvas 2D (rendering) · vanilla DO
 ```bash
 npm install
 npm run dev          # http://localhost:5173 (open on a phone via your LAN IP to test touch)
-npm test             # 91 automated tests
+npm test             # 108 automated tests
 npm run typecheck    # tsc --noEmit
 npm run build        # type-check + production build into dist/
 npm run preview      # serve dist/ locally (service worker only registers in production builds)
@@ -24,9 +24,11 @@ Dev/analysis tools:
 | Command | What it does |
 |---|---|
 | `npm run sim [-- --minutes 120]` | Headless **economy simulator**: runs 6 purchasing strategies against the measured physics hit-rate model and prints pacing milestones and income curves. |
+| `npm run compare [-- --base 50 --growth 8]` | Compares the free-merge (v0.1) economy against the current merge-cost config at 5/15/30/60 min for five strategies. |
 | `npm run measure [-- --seconds 150]` | Runs the **real physics headlessly** for a grid of ball/pad counts and regenerates `src/core/measured.ts` (hit rates the simulator relies on). Re-run after changing physics or geometry. |
 | `npm run bench` | Physics CPU cost + stability at 20…150 balls (headless). |
 | `npm run icons` | Regenerates PNG icons in `public/icons/` (pure Node, no deps). |
+| `npm run build && npx tsx scripts/layout-check.ts [--shots]` | Header-visibility / layout checks in headless Chrome across 7 portrait viewports, with and without simulated notch safe areas. Exits non-zero on failure. |
 | `npx tsx scripts/browser-check.ts` | Puppeteer smoke test in headless Chrome against `npm run preview` (needs `puppeteer-core`, already a devDependency, and a Chrome at `$CHROME_PATH` or `/usr/bin/google-chrome`). |
 
 ## Deploying to Cloudflare Pages
@@ -74,7 +76,7 @@ public/        manifest, service worker, icons, _headers
 
 * **Add Ball / Add Pad / Merge / Upgrade Pad** buttons along the bottom of the Machine screen.
 * **Tap a pad (or an empty slot)** in the chamber to inspect it: level, multiplier, next multiplier, upgrade cost.
-* **Merge** opens a sheet listing every tier that has matching pairs; merge one pair or all of a tier.
+* **Merge** is one tap: it merges the highest-tier matching pair you can afford (cost shown on the button, e.g. `Merge T3→T4 · $3.2K`). It is disabled with the cheapest cost shown when you can't afford any pair, and says `need 2 alike` when no pair exists. One press = exactly one merge.
 * **Upgrades** tab: repeatable upgrades with ×1 / ×10 / ×100 / Max purchasing.
 * **Settings**: effects toggles, FPS overlay, save export/import, and a confirmed full reset.
 

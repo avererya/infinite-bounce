@@ -36,6 +36,11 @@ export function padUpgradeCost(level: number): number {
   return Math.ceil(CONFIG.pads.upgradeBaseCost * Math.pow(CONFIG.pads.upgradeGrowth, level - 1));
 }
 
+/** cost to merge two tier-`tier` balls into one tier+1 ball */
+export function mergeCost(tier: number): number {
+  return Math.ceil(CONFIG.merge.baseCost * Math.pow(CONFIG.merge.costGrowth, tier - 1));
+}
+
 export function padMultiplier(level: number): number {
   return Math.pow(CONFIG.pads.multiplierBase, level - 1);
 }

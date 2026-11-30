@@ -1,5 +1,5 @@
 import {
-  bulkUpgradeQuote, lowestPadSlot, mergeablePairs, nextBallCost, nextPadCost, nextUpgradeCost, padsFull, tierCounts, upgradeAtMax,
+  bulkUpgradeQuote, lowestPadSlot, nextBallCost, nextPadCost, nextUpgradeCost, padsFull, planMerge, upgradeAtMax,
 } from '../core/actions';
 import { CONFIG, UPGRADE_IDS, tierDef, type UpgradeId } from '../core/config';
 import { ballCapacity, padMultiplier, padUpgradeCost, upgradeEffectValue } from '../core/economy';
@@ -20,7 +20,7 @@ export class UI {
   private screen: Screen = 'machine';
   private bulk: number | 'max' = 1;
   private upgradeEls = new Map<UpgradeId, { lv: HTMLElement; fx: HTMLElement; btn: HTMLButtonElement }>();
-  private sheetKind: 'merge' | 'pad' | null = null;
+  private sheetKind: 'pad' | null = null;
   private sheetSlot = -1;
   private toastTimer = 0;
   private lastSlow = 0;
@@ -62,7 +62,7 @@ export class UI {
     $('btn-ball').addEventListener('click', () => this.game.buyBall());
     $('btn-pad').addEventListener('click', () => this.game.buyPad());
     $('btn-uppad').addEventListener('click', () => this.game.upgradePad());
-    $('btn-merge').addEventListener('click', () => this.openMerge());
+    $('btn-merge').addEventListener('click', () => this.game.mergeBest());
     $('sheet').addEventListener('click', (e) => { if (e.target === $('sheet')) this.closeSheet(); });
   }
 
@@ -110,34 +110,6 @@ export class UI {
   // ---------- sheets ----------
   private openSheet(html: string) { $('sheet-body').innerHTML = html; $('sheet').classList.remove('hidden'); }
   closeSheet() { $('sheet').classList.add('hidden'); this.sheetKind = null; this.sheetSlot = -1; this.renderer.selectedSlot = -1; }
-
-  private openMerge() {
-    this.sheetKind = 'merge';
-    this.renderMerge();
-  }
-
-  private renderMerge() {
-    const s = this.game.state;
-    const counts = tierCounts(s);
-    const pairs = new Map(mergeablePairs(s).map((p) => [p.tier, p.pairs]));
-    const tiers = [...counts.keys()].sort((a, b) => a - b);
-    let html = `<h3>Merge Balls</h3><p class="note" style="padding:0 0 6px;text-align:left">Combine two matching balls into one of the next tier. Free, and your ball-cost scaling is untouched.</p>`;
-    for (const t of tiers) {
-      const d = tierDef(t), n = counts.get(t)!, p = pairs.get(t) ?? 0;
-      const canMax = t < CONFIG.tiers.maxTier;
-      const nd = canMax ? tierDef(t + 1) : null;
-      html += `<div class="mrow"><span class="dot" style="background:radial-gradient(circle at 35% 30%,#fff,${d.color} 40%,${d.glow});box-shadow:0 0 10px ${d.glow}"></span>
-        <div class="info"><b>${d.name}</b> × ${n}<small>${nd ? `${p} pair${p === 1 ? '' : 's'} → ${nd.name} (${formatMoney(nd.value)}/hit)` : 'Highest tier'}</small></div>
-        ${p > 0 ? `<button class="btn primary" data-m="${t}">Merge</button>${p > 1 ? `<button class="btn" data-ma="${t}">All ${p}</button>` : ''}` : ''}</div>`;
-    }
-    if (!mergeablePairs(s).length) html += `<p class="note">No matching pairs yet. Buy more balls or wait for same-tier pairs.</p>`;
-    html += `<div class="btns"><button class="btn" id="sheet-close" style="flex:1">Close</button></div>`;
-    this.openSheet(html);
-    const root = $('sheet-body');
-    root.querySelectorAll<HTMLButtonElement>('[data-m]').forEach((b) => b.addEventListener('click', () => { this.game.merge(Number(b.dataset.m)); this.renderMerge(); }));
-    root.querySelectorAll<HTMLButtonElement>('[data-ma]').forEach((b) => b.addEventListener('click', () => { this.game.merge(Number(b.dataset.ma), true); this.renderMerge(); }));
-    root.querySelector('#sheet-close')!.addEventListener('click', () => this.closeSheet());
-  }
 
   private openPad(slot: number) {
     this.sheetKind = 'pad';
@@ -242,7 +214,7 @@ export class UI {
       <div class="btns hidden" id="s-import-row"><button class="btn primary" id="s-import-go">Load this save</button></div>
       <div class="grp">Danger zone</div>
       <div class="btns"><button class="btn danger" id="s-reset">Reset all progress…</button></div>
-      <p class="note" style="text-align:left">Infinite Bounce v0.1 · No ads, no purchases, no account. Saves live in this browser only — export to back up.</p>`;
+      <p class="note" style="text-align:left">Infinite Bounce v${CONFIG.appVersion} · No ads, no purchases, no account. Saves live in this browser only — export to back up.</p>`;
     body.querySelectorAll<HTMLInputElement>('input[type=checkbox]').forEach((i) => i.addEventListener('change', () => this.game.setSetting(i.dataset.k as keyof typeof s, i.checked)));
     const ta = body.querySelector('#s-text') as HTMLTextAreaElement;
     body.querySelector('#s-save')!.addEventListener('click', () => { this.game.persist(); this.toast('Saved'); });
@@ -335,8 +307,26 @@ export class UI {
     const low = lowestPadSlot(s);
     const upCost = padUpgradeCost(s.padLevels[low]);
     this.setAct('btn-uppad', `${formatMoney(upCost)}`, s.cash >= upCost, true);
-    const pairs = mergeablePairs(s).reduce((a, p) => a + p.pairs, 0);
-    this.setAct('btn-merge', pairs > 0 ? `${pairs} pair${pairs === 1 ? '' : 's'}` : 'none', pairs > 0, true);
+    this.refreshMerge();
+  }
+
+  private refreshMerge() {
+    const s = this.game.state;
+    const plan = planMerge(s);
+    const b = $<HTMLButtonElement>('btn-merge');
+    b.disabled = plan.kind !== 'ready';
+    const title = b.querySelector('.act-t') as HTMLElement;
+    if (plan.kind === 'none') {
+      title.textContent = 'Merge';
+      this.setAct('btn-merge', 'need 2 alike', false, false);
+      b.style.removeProperty('--tier'); b.title = 'Two balls of the same tier are required';
+      return;
+    }
+    const from = tierDef(plan.tier), to = tierDef(plan.tier + 1);
+    title.textContent = `Merge T${plan.tier}→T${plan.tier + 1}`;
+    b.title = `${from.name} + ${from.name} → ${to.name}`;
+    b.style.setProperty('--tier', to.glow);
+    this.setAct('btn-merge', formatMoney(plan.cost), plan.kind === 'ready', true);
   }
 
   /** full refresh after state changes */
@@ -344,7 +334,6 @@ export class UI {
     if (this.screen === 'settings' && !this.settingsBuilt) { this.settingsBuilt = true; this.buildSettings(); }
     if (this.screen === 'settings') { /* static */ }
     if (this.screen === 'stats') { this.statsBuilt = true; this.refreshStats(); }
-    if (this.sheetKind === 'merge') this.renderMerge();
     this.tick();
   }
 }

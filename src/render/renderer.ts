@@ -17,6 +17,7 @@ export class Renderer {
   private floats: FloatText[] = [];
   private flash: number[] = new Array(PAD_SLOTS.length).fill(0);
   private time = 0;
+  private bursts: Array<{ x: number; y: number; age: number; color: string; core: string }> = [];
   selectedSlot = -1;
   opts: RenderOptions = { trails: true, floatingText: true, reducedEffects: false };
 
@@ -28,6 +29,8 @@ export class Renderer {
   }
 
   resize(cssW: number, cssH: number) {
+    // whole CSS pixels: a fractional canvas size is resampled by the browser and looks soft
+    cssW = Math.floor(cssW); cssH = Math.floor(cssH);
     this.dpr = Math.min(CONFIG.render.maxDpr, window.devicePixelRatio || 1);
     this.canvas.width = Math.max(1, Math.round(cssW * this.dpr));
     this.canvas.height = Math.max(1, Math.round(cssH * this.dpr));
@@ -52,6 +55,12 @@ export class Renderer {
       if (d < bd) { bd = d; best = s.index; }
     }
     return best;
+  }
+
+  /** brief expanding ring + sparks where a merge happened */
+  mergeBurst(x: number, y: number, color: string, core: string) {
+    if (this.bursts.length > 6) this.bursts.shift();
+    this.bursts.push({ x, y, age: 0, color, core });
   }
 
   flashPad(slot: number) { this.flash[slot] = 1; }
@@ -169,7 +178,30 @@ export class Renderer {
 
     this.drawPads(ctx, padLevels, dt);
     this.drawBalls(ctx, world);
+    this.drawBursts(ctx, dt);
     this.drawFloats(ctx, dt);
+  }
+
+  private drawBursts(ctx: CanvasRenderingContext2D, dt: number) {
+    const life = 0.55;
+    ctx.globalCompositeOperation = 'lighter';
+    this.bursts = this.bursts.filter((b) => (b.age += dt) < life);
+    for (const b of this.bursts) {
+      const t = b.age / life, e = 1 - (1 - t) * (1 - t);
+      ctx.globalAlpha = (1 - t) * 0.9;
+      ctx.strokeStyle = b.color; ctx.lineWidth = 4 * (1 - t) + 1;
+      ctx.beginPath(); ctx.arc(b.x, b.y, 8 + e * 38, 0, Math.PI * 2); ctx.stroke();
+      ctx.fillStyle = b.core; ctx.globalAlpha = (1 - t) * 0.5;
+      ctx.beginPath(); ctx.arc(b.x, b.y, 6 + e * 14, 0, Math.PI * 2); ctx.fill();
+      if (!this.opts.reducedEffects) {
+        ctx.globalAlpha = (1 - t) * 0.9; ctx.fillStyle = b.core;
+        for (let i = 0; i < 8; i++) {
+          const a = (i / 8) * Math.PI * 2 + 0.4, r = 10 + e * 34;
+          ctx.beginPath(); ctx.arc(b.x + Math.cos(a) * r, b.y + Math.sin(a) * r, 2.2 * (1 - t) + 0.4, 0, Math.PI * 2); ctx.fill();
+        }
+      }
+    }
+    ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over';
   }
 
   private drawPads(ctx: CanvasRenderingContext2D, levels: number[], dt: number) {

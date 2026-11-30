@@ -14,7 +14,7 @@ Living design document: confirmed decisions, implementation decisions/deviations
 ## 2. Confirmed decisions (from the v0.1 brief)
 
 * Balls are permanent assets; purchase cost scales with **balls purchased this run**; merging never lowers the count or resets cost scaling.
-* Merging is free, voluntary, same-tier pair → next tier, frees a capacity slot. **No auto-merge in v0.1.**
+* Merging is voluntary, same-tier pair → next tier, frees a capacity slot. **Costs cash since v0.1.1** (§4). **No auto-merge.** One tap = one merge.
 * Tier value = 3× previous (Standard $1 … Plasma $2,187). Ball sizes are identical across tiers.
 * Capacity 50 (config), architecture tested to 100+ (see §6).
 * Pad multipliers 1/2/4/8/16× and beyond (×2 per level). "Upgrade Pad" targets lowest level, ties → lowest slot index.
@@ -32,6 +32,8 @@ Living design document: confirmed decisions, implementation decisions/deviations
 | Energized bounce | On a paid impact the ball gets an extra velocity kick along the pad's inward normal with ±8° jitter, scaled by Bounce Power, then the global speed clamp. | Pads must "provide energized bounces" and sustain motion against inelastic ball-ball collisions. |
 | Resting contact | A slow ball resting on a pad is popped (**unpaid**) every 0.5 s. Its fall back onto the pad is a normal paid impact if fast enough (≥ 60 px/s). | Without it, 50 balls pile up on few pads and stop circulating (measured: 50 balls / 5 pads → 54 % of ball-time nearly stationary; with it → 3 %). Income still requires a genuine impact; the cooldown (0.12 s per ball-pad pair) bounds it. |
 | Recycling | Ball slower than 40 px/s for 1.6 s, slower than 120 px/s for 5 s, or outside the chamber → teleported to the dispenser. | Spec: recycle stuck / low-momentum / escaped balls. |
+| Merge button (v0.1.1) | One tap merges the highest-tier affordable pair; fallback to lower tiers; disabled otherwise. No menu, no confirmation. | Brief §3 of v0.1.1. |
+| Merge cost (v0.1.1) | `50 × 8^(T−1)` rather than the proposed `50 × 3^(T−1)`. | With ×3 the cost is a rounding error by the time tier-5+ merges happen (income is millions/s); ×8 keeps late merges a real purchase decision while T1→T2 stays $50. |
 | Max tier | Config `tiers.maxTier = 8`. Value/name/colour generation already supports more. | Spec lists eight tiers; raising the constant is all that is needed to extend. |
 | Representative rate | Bias-corrected EMA (τ = 60 s) of per-second income, persisted. Needs ≥ 30 s of sampled play before offline pays. | Stable vs. spikes; new saves earn nothing offline until they have history. |
 | Offline trigger | On load and on tab-visible, `now − lastActive`; under 30 s ignored; negative time ignored and `lastActive` reset. `lastActive` is stamped in the same mutation as the award and saved immediately. | Prevents double claims across refreshes. |
@@ -47,6 +49,7 @@ All values live in `src/core/config.ts`.
 
 ### Formulas
 * Ball cost: `8 × 1.4^(ballsPurchasedThisRun)`
+* Merge cost (tier T → T+1): `50 × 8^(T−1)` → $50, $400, $3.2K, $25.6K, $205K, $1.64M, $13.1M (`CONFIG.merge`)
 * Pad cost (n-th additional pad): `250 × 4^(n−1)`
 * Pad upgrade (level L→L+1): `200 × 8^(L−1)`; pad multiplier `2^(L−1)`
 * Regular upgrade cost at level L: `baseCost × growth^L`
@@ -64,23 +67,39 @@ All values live in `src/core/config.ts`.
 2. `src/sim/simulator.ts` converts a game state into expected $/s from that table (`hits × mean ball value × Σ share·padMult × regular × crit`) and plays strategies second by second.
 3. Costs were tuned by hand and by a throw-away random search against pacing targets; the final values were chosen by reading the simulator output, not just the search score.
 
-### Strategies simulated
-`balls` (buy balls, merge only when full) · `merge` (merge immediately) · `pads` (new pads first) · `padlevels` (upgrade pads first) · `balanced` (even spend across categories, merges once ≥ 10 balls) · `roi` (greedy income-gain per cost; a reference, myopic: it never buys pads).
+### v0.1.1 merge-cost comparison (`npm run compare`, full output in `docs/compare-output.txt`)
 
-### Results (120 simulated minutes, `npm run sim`, perfect-reaction players)
+Income $/s (cumulative earned) — free merging (v0.1) → `50×8^(T−1)` (v0.1.1):
+
+| Strategy | 5 min | 15 min | 30 min | 60 min |
+|---|---|---|---|---|
+| merge-first | 43 (4.5K) → 5.7 (967) | 3.3K (504K) → 78 (18K) | 2.1M (279M) → 31.9K (5.0M) | 71M (54.8B) → 43.7M (21.1B) |
+| balls-first | 7.2 → 7.2 | 264 → 264 | 19.8K → 19.8K | 290K → 290K |
+| pads-first | 82 → 82 | 14K → 14K | 104K → 104K | 566K → 566K |
+| pad-levels-first | 268 → 268 | 30K → 30K | 208K → 208K | 911K → 911K |
+| balanced | 342 (11.5K) → 187 (9.8K) | 5.3M (588M) → 2.5M (275M) | 39M (20.4B) → 38M (17.1B) | 126M (180B) → 126M (169B) |
+
+Run-earnings gates ($1M / $100M / $1B / $10B): balanced 8/12/17/25 min → 9/14/18/27 min; merge-first 17/28/34/45 → 27/38/45/55 min. Merge-first vs balls-first income ratio: 6×/12×/106×/245× → 0.8×/0.3×/1.6×/150× at 5/15/30/60 min.
+
+**Reading:** the merge cost removes merge-first's lead through the first 30 minutes (merge-first now pays for each tier-up and falls behind a balanced player), and a balanced player is only mildly slowed (≈ 1 minute at each gate) — merging is still clearly worth buying. **It does not remove merge's compounding advantage in the long run:** by 60 minutes any strategy that keeps merging is ~150× ahead of one that never merges, because tier value is ×3 per merge and income is already in the millions per second when high-tier merges happen, so even 8×-growth costs are small. The "never merge" strategies reach 46–49 balls and keep growing, so many-ball play is viable but slower. Further rebalancing (steeper ball-value/tier structure, capacity-linked bonuses) would need the 3× tier progression changed, which was not approved. Note the gates above still arrive before the 30–60 min prestige target for a perfect-reaction balanced player: a $1B first-prestige gate ≈ 18 min, $10B ≈ 27 min, $100B ≈ 50 min in the simulator.
+
+### Strategies simulated
+`balls` (buy balls, merge only when full) · `merge` (merge immediately) · `pads` (new pads first) · `padlevels` (upgrade pads first) · `balanced` (even spend across categories, merges once ≥ 10 balls, now paying the merge cost) · `roi` (greedy income-gain per cost; a reference, myopic: it never buys pads).
+
+### Results with free merging (v0.1 baseline; 120 simulated minutes, perfect-reaction players)
 
 | Milestone (typical "balanced" player) | Target | Simulated |
 |---|---|---|
 | First affordable upgrade | 5–15 s | ≈ 8 s available (cheapest upgrade $3); the strategy itself first buys a ball at 20 s |
 | First extra ball | 15–30 s | 20 s |
 | First extra pad | 1–2 min | 2 min 7 s |
-| First merge | 2–3 min | 3 min 54 s (merging is *possible* at 20 s; this strategy waits for 10 balls) |
+| First merge | 2–3 min | 3 min 54 s (merging is *possible* from ~80 s when $50 is spare; this strategy waits for 10 balls) |
 | Tier 4 ball | 10–20 min | 11 min |
 | First prestige gate ($1M run earnings) | 30–60 min | **8–9 min** ← faster than target |
 
 Strategy comparison, income at 60 min: balls ≈ $290K/s · pads ≈ $566K/s · padlevels ≈ $911K/s · balanced ≈ $35M/s · merge ≈ $71M/s.
 
-**Honest assessment:** early pacing (first ~12 minutes) matches the targets. After that, growth is faster than the brief's targets (the $1M gate arrives in ≈ 9–24 minutes depending on strategy; $1B in ≈ 35 minutes for the balanced strategy) and **merging is a very strong lever** — a merge-first strategy ends up 2–3 orders of magnitude ahead of one that only buys balls. All five upgrade categories and pad levels are purchased by every strategy (none is irrelevant), and the many-balls playstyle remains functional (it reaches 49–50 balls and keeps growing), but it is much slower. This is the main balance question to settle with real play-testing; see §7.
+**v0.1 assessment (free merging; superseded by the v0.1.1 comparison above):** early pacing (first ~12 minutes) matches the targets. After that, growth is faster than the brief's targets (the $1M gate arrives in ≈ 9–24 minutes depending on strategy; $1B in ≈ 35 minutes for the balanced strategy) and **merging is a very strong lever** — a merge-first strategy ends up 2–3 orders of magnitude ahead of one that only buys balls. All five upgrade categories and pad levels are purchased by every strategy (none is irrelevant), and the many-balls playstyle remains functional (it reaches 49–50 balls and keeps growing), but it is much slower. This is the main balance question to settle with real play-testing; see §7.
 
 Caveats: the simulator assumes instant purchases and the measured average hit model (no ball-specific luck); real play will be slower. Hit-rate beyond 50 balls is extrapolated linearly (optimistic) — capacity is 50 so it is unused.
 

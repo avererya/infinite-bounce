@@ -52,9 +52,22 @@ for (const s of ['upgrades', 'stats', 'settings']) {
   await page.screenshot({ path: `docs/screenshots/${s}.png` });
 }
 await page.click('#nav button[data-screen="machine"]');
-await page.click('#btn-merge');
+// one-tap smart merge through the real button: 50 tier-1 balls, no cash -> disabled; with cash -> exactly one merge per tap
+const mergeState = () => page.evaluate(() => { const g = (window as any).__game; const b = document.querySelector('#btn-merge') as HTMLButtonElement; return { balls: g.state.balls.length, cash: g.state.cash, disabled: b.disabled, label: b.innerText.replace(/\n/g, ' | '), merges: g.state.run.merges }; });
+await page.evaluate(() => { const g = (window as any).__game; g.state.cash = 0; g.applyState(); g.ev.changed(); });
 await new Promise((r) => setTimeout(r, 400));
-await page.screenshot({ path: 'docs/screenshots/merge-sheet.png' });
+const poor = await mergeState();
+console.log('merge button, no cash:', poor);
+await page.evaluate(() => { const g = (window as any).__game; g.state.cash = 1e6; });
+await new Promise((r) => setTimeout(r, 400));
+const before = await mergeState();
+await page.click('#btn-merge');
+await new Promise((r) => setTimeout(r, 120));
+await page.screenshot({ path: 'docs/screenshots/merge-effect.png' });
+const after = await mergeState();
+console.log('merge button, rich:', before, '-> after one tap:', after);
+if (!(poor.disabled && !before.disabled && after.balls === before.balls - 1 && after.merges === before.merges + 1)) { errors.push('merge button behaviour unexpected'); }
+await page.screenshot({ path: 'docs/screenshots/merge-after.png' });
 
 // layout checks: nothing scrolls on the machine screen and touch targets are large enough
 const layout = await page.evaluate(() => {

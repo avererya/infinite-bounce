@@ -1,6 +1,6 @@
 import { CONFIG, UPGRADE_IDS, type UpgradeId } from './config';
 import {
-  ballCapacity, ballCost, padCost, padUpgradeCost, upgradeCost, upgradeMaxLevel,
+  ballCapacity, ballCost, mergeCost, padCost, padUpgradeCost, upgradeCost, upgradeMaxLevel,
 } from './economy';
 import { type GameState, type Stats } from './state';
 import { PAD_SLOT_COUNT } from '../physics/geometry';
@@ -66,14 +66,38 @@ export function mergeablePairs(s: GameState): Array<{ tier: number; pairs: numbe
   return out.sort((a, b) => a.tier - b.tier);
 }
 
-export interface MergeResult { removed: [number, number]; created: number; tier: number }
+export type MergePlan =
+  | { kind: 'ready'; tier: number; cost: number }
+  | { kind: 'poor'; tier: number; cost: number }
+  | { kind: 'none' };
 
-/** Merge two balls of `tier` into one of tier+1. Free, voluntary, never touches cash/purchase count. */
+/**
+ * The merge the one-tap Merge button will perform:
+ * highest-tier matching pair the player can afford; otherwise (pairs exist but none affordable)
+ * the cheapest available merge, flagged 'poor'; otherwise 'none'.
+ */
+export function planMerge(s: GameState): MergePlan {
+  const eligible = mergeablePairs(s).map((p) => ({ tier: p.tier, cost: mergeCost(p.tier) }));
+  if (eligible.length === 0) return { kind: 'none' };
+  const affordable = eligible.filter((e) => s.cash >= e.cost);
+  if (affordable.length > 0) {
+    const best = affordable.reduce((a, b) => (b.tier > a.tier ? b : a));
+    return { kind: 'ready', ...best };
+  }
+  const cheapest = eligible.reduce((a, b) => (b.cost < a.cost ? b : a));
+  return { kind: 'poor', ...cheapest };
+}
+
+export interface MergeResult { removed: [number, number]; created: number; tier: number; cost: number }
+
+/** Merge two balls of `tier` into one of tier+1 for `mergeCost(tier)` cash. Does not touch purchase-count scaling. */
 export function mergeTier(s: GameState, tier: number): MergeResult | null {
-  if (tier >= CONFIG.tiers.maxTier) return null;
+  if (tier >= CONFIG.tiers.maxTier || tier < 1) return null;
   const idxs: number[] = [];
   for (let i = 0; i < s.balls.length && idxs.length < 2; i++) if (s.balls[i].tier === tier) idxs.push(i);
   if (idxs.length < 2) return null;
+  const cost = mergeCost(tier);
+  if (!spend(s, cost)) return null;
   const a = s.balls[idxs[0]], b = s.balls[idxs[1]];
   s.balls.splice(idxs[1], 1);
   s.balls.splice(idxs[0], 1);
@@ -81,7 +105,13 @@ export function mergeTier(s: GameState, tier: number): MergeResult | null {
   s.balls.push({ id, tier: tier + 1 });
   bumpBoth(s, (st) => { st.merges++; });
   noteTier(s, tier + 1);
-  return { removed: [a.id, b.id], created: id, tier: tier + 1 };
+  return { removed: [a.id, b.id], created: id, tier: tier + 1, cost };
+}
+
+/** One press of the Merge button: performs exactly one planned merge, if affordable. */
+export function mergeBest(s: GameState): MergeResult | null {
+  const plan = planMerge(s);
+  return plan.kind === 'ready' ? mergeTier(s, plan.tier) : null;
 }
 
 // ----- pads -----
