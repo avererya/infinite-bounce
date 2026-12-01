@@ -195,7 +195,8 @@ final reward. The Statistics history row shows "base X + Y (Core Drop +7%)".
 
 CALCULATED expected bonus per Rebirth: base 5 → +1 (20 %), 10 → +1 (10 %), 25 → +1.4, 50 → +2.3, 100 → +4.4, ≥ 1,000 → 4.37 %.
 SIMULATED campaigns (balanced buyer/skills, aggressive spending, no offline time, no abilities or Auto Merge — run on the v0.3.3
-economy before Overdrive merged; Overdrive does not change the Core reward formula; `docs/coredrop-bench.md`):
+economy before Overdrive and the later 25 % → 20 % ball-price change merged; neither changes the Core reward formula, so the
+relative Core Drop effect is expected to carry over, but the absolute times/counts are from the older economy; `docs/coredrop-bench.md`):
 
 | Lifetime Cores | #10 | #25 | #50 | #100 | #250 | vs none at #250 |
 |---|---:|---:|---:|---:|---:|---:|
