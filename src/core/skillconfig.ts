@@ -1,9 +1,11 @@
+import { CONFIG } from './config';
+
 /**
  * Permanent skill tree: pure data. Every number here is a balance knob.
  * Logic (costs, prerequisites, aggregated effects) lives in skills.ts.
  */
 
-export type Branch = 'root' | 'income' | 'headstart' | 'engineering' | 'idle';
+export type Branch = 'root' | 'income' | 'headstart' | 'engineering' | 'idle' | 'overdrive';
 export type Timing = 'immediate' | 'nextRun';
 
 export type EffectKey =
@@ -11,6 +13,7 @@ export type EffectKey =
   | 'startCash' | 'startBalls' | 'startPads' | 'startTier' | 'startPadLevel' | 'freeUpgrades'
   | 'ballCapacity' | 'ballDiscount' | 'padDiscount' | 'gravity' | 'mergeDiscount' | 'upgradeDiscount'
   | 'offlineEfficiency' | 'offlineDuration' | 'idleMastery'
+  | 'autoMerge' | 'ability'
   | 'none';
 
 export interface SkillNodeDef {
@@ -32,11 +35,18 @@ export interface SkillNodeDef {
   effectPerRank: number;
   effect: EffectKey;
   /** how the effect is shown: 'pct' (0.2 → +20%), 'pp' (percentage points), 'mult' (+0.25x), 'flat', 'cash', 'hours' */
-  unit: 'pct' | 'pp' | 'mult' | 'flat' | 'cash' | 'hours' | 'tier' | 'level';
+  unit: 'pct' | 'pp' | 'mult' | 'flat' | 'cash' | 'hours' | 'tier' | 'level' | 'interval' | 'ability';
   timing: Timing;
   icon: string;
   /** future content: shown in the tree but never purchasable */
   reserved?: boolean;
+  /**
+   * v0.4.0 branch hub: a free, always-owned junction (like the Rebirth Core) from which independent nodes fan out. Never purchasable,
+   * counts as rank 1 for prerequisites, costs nothing.
+   */
+  hub?: boolean;
+  /** v0.4.0 active ability unlocked/strengthened by this node (Overdrive branch) */
+  ability?: 'overdrive' | 'gravitySurge' | 'criticalFrenzy' | 'mergeMadness';
 }
 
 /** price growth per purchased rank (v0.2.2: 1.5 -> 1.85; early ranks stay cheap, the tail of the tree takes months) */
@@ -119,6 +129,34 @@ export function startBallsCosts(curveId = START_BALLS_CURVE, ranks = START_BALLS
 export const START_BALLS_COSTS: number[] = startBallsCosts();
 
 export const ROOT_ID = 'rebirth';
+export const OVERDRIVE_HUB_ID = 'od_hub';
+
+/** v0.4.0 Core prices of every ability rank (index = current rank); total 82,560 per ability */
+export const ABILITY_COSTS: ReadonlyArray<number> = [10, 25, 75, 200, 500, 1250, 3000, 7500, 20000, 50000];
+
+function overdriveBranch(): SkillNodeDef[] {
+  const hub = { x: 150, y: -150 };
+  const FAN = 220;
+  const rows: Array<{ id: string; ability: NonNullable<SkillNodeDef['ability']>; name: string; desc: string; icon: string; deg: number }> = [
+    { id: 'od_overdrive', ability: 'overdrive', name: 'Overdrive', icon: '⚡', deg: 0, desc: 'Active ability: multiplies all live machine income for a short time.' },
+    { id: 'od_gravity', ability: 'gravitySurge', name: 'Gravity Surge', icon: '⤓', deg: 30, desc: 'Active ability: temporarily adds baseline gravity on top of your Gravity upgrades.' },
+    { id: 'od_frenzy', ability: 'criticalFrenzy', name: 'Critical Frenzy', icon: '✦', deg: 60, desc: 'Active ability: every qualifying pad hit is a critical hit for a short time.' },
+    { id: 'od_madness', ability: 'mergeMadness', name: 'Merge Madness', icon: '⊛', deg: 90, desc: 'Active ability: deep temporary discount on merges (manual and automatic).' },
+  ];
+  return [
+    {
+      id: OVERDRIVE_HUB_ID, name: 'Overdrive', desc: 'Active abilities. Each ability is unlocked independently: none of them requires another.',
+      branch: 'overdrive', x: hub.x, y: hub.y, prereqs: [ROOT_ID], prereqRanks: 1, maxRank: 1, baseCost: 0, costGrowth: G,
+      effectPerRank: 0, effect: 'none', unit: 'flat', timing: 'immediate', icon: '⚡', hub: true,
+    },
+    ...rows.map((r): SkillNodeDef => ({
+      id: r.id, name: r.name, desc: r.desc, branch: 'overdrive',
+      x: Math.round(hub.x + FAN * Math.cos((r.deg * Math.PI) / 180)), y: Math.round(hub.y - FAN * Math.sin((r.deg * Math.PI) / 180)),
+      prereqs: [OVERDRIVE_HUB_ID], prereqRanks: 1, maxRank: 10, baseCost: ABILITY_COSTS[0], costGrowth: G, costs: [...ABILITY_COSTS],
+      effectPerRank: 0, effect: 'ability', unit: 'ability', timing: 'immediate', icon: r.icon, ability: r.ability,
+    })),
+  ];
+}
 
 export const SKILL_NODES: SkillNodeDef[] = [
   {
@@ -159,15 +197,28 @@ export const SKILL_NODES: SkillNodeDef[] = [
   ]),
 
   // ---------------- D: Idle (purple) ----------------
+  // v0.4.0: the main arm keeps Offline Efficiency → Offline Duration → Idle Mastery (unchanged ids, prices, prerequisites). Auto Merge
+  // replaces the reserved "Automatic Merging" slot (same id, never purchasable before, so no save holds ranks for it) and now branches off
+  // Offline Efficiency on its own spur, so it never requires Offline Duration or Idle Mastery. The two remaining reserved automation slots
+  // (never implemented, by design) continue the main arm after Idle Mastery.
   ...chain('idle', [
     { id: 'idle_eff', name: 'Offline Efficiency', desc: 'Earn more while away (percentage points).', maxRank: 10, baseCost: 1, effectPerRank: 0.05, effect: 'offlineEfficiency', unit: 'pp', icon: '☾' },
     { id: 'idle_dur', name: 'Offline Duration', desc: 'Earn for longer while away.', maxRank: 10, baseCost: 3, effectPerRank: 2, effect: 'offlineDuration', unit: 'hours', icon: '◔' },
     { id: 'idle_mastery', name: 'Idle Mastery', desc: 'Offline-only reward multiplier.', maxRank: 5, baseCost: 10, effectPerRank: 0.1, effect: 'idleMastery', unit: 'pct', icon: '★' },
     // reserved future automation — visible, never purchasable
-    { id: 'idle_automerge', name: 'Automatic Merging', desc: 'Coming in a future update.', maxRank: 1, baseCost: 0, effectPerRank: 0, effect: 'none', unit: 'flat', icon: '⌁', reserved: true },
-    { id: 'idle_autobuy', name: 'Automatic Purchasing', desc: 'Coming in a future update.', maxRank: 1, baseCost: 0, effectPerRank: 0, effect: 'none', unit: 'flat', icon: '⌁', reserved: true },
-    { id: 'idle_smart', name: 'Smart Machine', desc: 'Coming in a future update.', maxRank: 1, baseCost: 0, effectPerRank: 0, effect: 'none', unit: 'flat', icon: '⌁', reserved: true },
+    { id: 'idle_autobuy', name: 'Automatic Purchasing', desc: 'Reserved slot. Not planned for this release.', maxRank: 1, baseCost: 0, effectPerRank: 0, effect: 'none', unit: 'flat', icon: '⌁', reserved: true },
+    { id: 'idle_smart', name: 'Smart Machine', desc: 'Reserved slot. Not planned for this release.', maxRank: 1, baseCost: 0, effectPerRank: 0, effect: 'none', unit: 'flat', icon: '⌁', reserved: true },
   ]),
+  {
+    id: 'idle_automerge', name: 'Auto Merge',
+    desc: 'Automatically performs one merge per interval while the machine is running, following your Auto Merge settings. Never merges offline.',
+    branch: 'idle', x: -168, y: 128, prereqs: ['idle_eff'], prereqRanks: 1, maxRank: 10, baseCost: 10, costGrowth: G,
+    costs: [...CONFIG.autoMerge.costs], effectPerRank: 0, effect: 'autoMerge', unit: 'interval', timing: 'immediate', icon: '⇉',
+  },
+
+  // ---------------- E: Overdrive (amber, v0.4.0) ----------------
+  // A free hub on the diagonal between Income and Head Start; the four abilities fan out from it and are independent of each other.
+  ...overdriveBranch(),
 ];
 
 export const BRANCH_INFO: Record<Branch, { name: string; color: string; blurb: string }> = {
@@ -175,5 +226,6 @@ export const BRANCH_INFO: Record<Branch, { name: string; color: string; blurb: s
   income: { name: 'Income', color: '#3dff9b', blurb: 'Earn more, and earn more Cores.' },
   headstart: { name: 'Head Start', color: '#4aa8ff', blurb: 'Begin every run with a stronger machine.' },
   engineering: { name: 'Engineering', color: '#ffb300', blurb: 'More balls, cheaper purchases.' },
-  idle: { name: 'Idle', color: '#c277ff', blurb: 'Earn more while you are away.' },
+  idle: { name: 'Idle', color: '#c277ff', blurb: 'Earn more while you are away, and automate merging.' },
+  overdrive: { name: 'Overdrive', color: '#ffb547', blurb: 'Active abilities: free to activate, each with its own cooldown.' },
 };

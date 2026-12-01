@@ -42,3 +42,24 @@ export function formatDuration(seconds: number): string {
   if (m > 0) return `${m}m ${s}s`;
   return `${s}s`;
 }
+
+/**
+ * v0.4.0: parse a player-typed cash amount: plain numbers ("2500", "1,250.5"), abbreviations matching formatNumber ("100K", "5M",
+ * "2.5B", "3Qa", case-insensitive, optional "$") and scientific notation ("1e12", "2.5e30"). Returns null for anything invalid,
+ * negative or non-finite (never guesses).
+ */
+export function parseAmount(text: string): number | null {
+  if (typeof text !== 'string') return null;
+  const t = text.trim().replace(/^\$/, '').replace(/,/g, '').replace(/\s+/g, '');
+  const m = /^(\d+(?:\.\d*)?|\.\d+)(e[+-]?\d+)?([a-z]*)$/i.exec(t);
+  if (!m) return null;
+  let v = Number(m[1] + (m[2] ?? ''));
+  const suf = m[3];
+  if (suf) {
+    if (m[2]) return null; // "1e3K" is ambiguous
+    const i = SUFFIXES.findIndex((x) => x && x.toLowerCase() === suf.toLowerCase());
+    if (i < 0) return null;
+    v *= Math.pow(1000, i);
+  }
+  return Number.isFinite(v) && v >= 0 && v <= 1e300 ? v : null;
+}

@@ -1,6 +1,7 @@
 import { CONFIG, LEGACY_GLOBAL_MERGE, MIN_PRICE, tierValue, type MergeStage, type UpgradeId } from './config';
 import { coreIncomeMultiplier, discounted, skillEffects, type SkillEffects } from './skills';
 import type { GameState } from './state';
+import { activeEffects, NO_EFFECTS, type ActiveEffects } from './abilities';
 
 /**
  * Single authoritative economy: gameplay, UI estimates, tests and the headless simulator all go through
@@ -14,19 +15,19 @@ export interface Modifiers {
   permanentGlobalIncome: number;
   /** 1 + available (unspent) Cores × 1% */
   coreIncome: number;
-  /** future active boosts (Overdrive etc.): 1 until implemented */
+  /** v0.4.0 Overdrive income multiplier while active (1 otherwise); offline / baseline estimates always use 1 */
   activeBoost: number;
   fx: SkillEffects;
 }
 
-export function getModifiers(s: GameState): Modifiers {
+export function getModifiers(s: GameState, ab: ActiveEffects = NO_EFFECTS): Modifiers {
   const fx = skillEffects(s.meta);
   return {
     permanentBallValue: fx.ballValueMult,
     permanentPadIncome: fx.padIncomeMult,
     permanentGlobalIncome: fx.globalIncomeMult,
     coreIncome: coreIncomeMultiplier(s.meta),
-    activeBoost: 1,
+    activeBoost: ab.incomeMult,
     fx,
   };
 }
@@ -122,8 +123,16 @@ export function pricePadUpgrade(s: GameState, level: number): number { return di
  * (skill node eng_merge), never below MIN_PRICE. Infinity for max-tier/invalid tiers. Single source of truth for the Merge button,
  * the simulator and (v0.4) Auto Merge.
  */
-export function priceMerge(s: GameState, tier: number): number {
-  const c = mergeCost(tier, tierMergeCount(s, tier), 1 - skillEffects(s.meta).mergeDiscount);
+export function priceMerge(s: GameState, tier: number, now?: number): number {
+  return mergePriceWith(s, tier, activeEffects(s, now).mergeDiscount);
+}
+/**
+ * Merge price with an explicit Merge Madness discount (v0.4.0):
+ *   max(1, ceil(rawTierPrice × (1 − permanentDiscount) × (1 − abilityDiscount)))   (raw price unrounded, one final ceil)
+ */
+export function mergePriceWith(s: GameState, tier: number, abilityDiscount: number): number {
+  const a = Number.isFinite(abilityDiscount) ? Math.min(0.99, Math.max(0, abilityDiscount)) : 0;
+  const c = mergeCost(tier, tierMergeCount(s, tier), (1 - skillEffects(s.meta).mergeDiscount) * (1 - a));
   return Number.isFinite(c) ? Math.max(MIN_PRICE, c) : Infinity;
 }
 export function priceUpgrade(s: GameState, id: UpgradeId, level: number): number { return discounted(upgradeCost(id, level), skillEffects(s.meta).upgradeDiscount); }
@@ -155,13 +164,15 @@ export function critMultiplier(level: number, skillAdd = 0): number {
 }
 
 export function stateCritChance(s: GameState): number { return critChance(s.upgrades.critChance, skillEffects(s.meta).critChanceAdd); }
+/** crit chance used for a live collision: exactly 100 % while Critical Frenzy runs (not added to the normal chance), else the normal chance */
+export function liveCritChance(s: GameState, ab: ActiveEffects = NO_EFFECTS): number { return ab.frenzy ? 1 : stateCritChance(s); }
 export function stateCritMultiplier(s: GameState): number { return critMultiplier(s.upgrades.critMultiplier, skillEffects(s.meta).critPowerAdd); }
-export function stateGravityMultiplier(s: GameState): number { return gravityMultiplier(s.upgrades.gravity, skillEffects(s.meta).gravityAdd); }
+export function stateGravityMultiplier(s: GameState, ab: ActiveEffects = NO_EFFECTS): number { return gravityMultiplier(s.upgrades.gravity, skillEffects(s.meta).gravityAdd + ab.gravityAdd); }
 export function stateDoubleHitChance(s: GameState): number { return doubleHitChance(s.upgrades.doubleHit); }
 /** pad-kick scale that accompanies Gravity: (gravity multiplier)^0.5 keeps the kick height constant */
 export function gravityKickScale(gravityMult: number): number { return Math.pow(Math.max(1, gravityMult), CONFIG.physics.gravityKickExponent); }
 /** effective gravitational acceleration (px/s²) of the machine */
-export function stateGravity(s: GameState): number { return CONFIG.physics.gravity * stateGravityMultiplier(s); }
+export function stateGravity(s: GameState, ab: ActiveEffects = NO_EFFECTS): number { return CONFIG.physics.gravity * stateGravityMultiplier(s, ab); }
 
 /** current effect of a regular upgrade at `level`, including permanent skill bonuses where they stack */
 export function upgradeEffectValue(id: UpgradeId, level: number, s?: GameState): number {
@@ -181,8 +192,8 @@ export function upgradeEffectValue(id: UpgradeId, level: number, s?: GameState):
  * Everything in the income formula that does not depend on which ball hit which pad:
  * regularBall × regularPad × permBall × permPad × permGlobal × coreIncome × activeBoost.
  */
-export function hitMultiplier(s: GameState): number {
-  const m = getModifiers(s);
+export function hitMultiplier(s: GameState, ab: ActiveEffects = NO_EFFECTS): number {
+  const m = getModifiers(s, ab);
   return ballValueMult(s.upgrades.ballValue) * padEfficiencyMult(s.upgrades.padEfficiency)
     * m.permanentBallValue * m.permanentPadIncome * m.permanentGlobalIncome * m.coreIncome * m.activeBoost;
 }
@@ -191,14 +202,14 @@ export function hitMultiplier(s: GameState): number {
  * Cash per hit =
  *   ballBase × individualPad × regularBall × regularPad × permBall × permPad × permGlobal × coreIncome × boost × crit
  */
-export function hitValue(s: GameState, tier: number, padLevel: number, crit: boolean): number {
+export function hitValue(s: GameState, tier: number, padLevel: number, crit: boolean, ab: ActiveEffects = NO_EFFECTS): number {
   const c = crit ? stateCritMultiplier(s) : 1;
-  return tierValue(tier) * padMultiplier(padLevel) * hitMultiplier(s) * c;
+  return tierValue(tier) * padMultiplier(padLevel) * hitMultiplier(s, ab) * c;
 }
 
 /** expected multiplier from crits (for estimates) */
-export function expectedCritFactor(s: GameState): number {
-  const p = stateCritChance(s);
+export function expectedCritFactor(s: GameState, ab: ActiveEffects = NO_EFFECTS): number {
+  const p = liveCritChance(s, ab);
   return 1 + p * (stateCritMultiplier(s) - 1);
 }
 
