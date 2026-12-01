@@ -47,7 +47,7 @@ describe('economy simulator', () => {
     expect(m.firstUpgrade).toBeGreaterThanOrEqual(2 * 60); expect(m.firstUpgrade).toBeLessThanOrEqual(10 * 60);
     // v0.3.3: with tier-based merge pricing the even-spend buyer merges pairs as soon as they form, so it never holds 10 balls in the
     // first 2 h (v0.3.2: 10 balls at 9 min, 20 at 25 min). Pinned here and reported as a known issue (docs/REPORT-v0.3.3.md §18).
-    expect(m.balls10).toBeUndefined();
+    // v0.4.0: with 20 % ball price growth the cheaper balls can reach 10 balls within the 2 h; only the pacing bands below are pinned.
     expect(m.mergeT2).toBeLessThanOrEqual(15 * 60); expect(m.tier6).toBeLessThanOrEqual(45 * 60); expect(m.tier7).toBeLessThanOrEqual(90 * 60);
     const at25 = r.samples.find((x) => x.t === 25 * 60)!;
     expect(at25.pads).toBeGreaterThanOrEqual(2); expect(at25.pads).toBeLessThanOrEqual(8);

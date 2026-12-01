@@ -101,12 +101,12 @@ describe('v0.2.3 Core purchase confirmation', () => {
 });
 
 describe('v0.2.3 early purchase prices', () => {
-  it('ball price is ceil(10 × 1.25^paid purchases)', () => {
+  it('ball price is ceil(10 × 1.2^paid purchases)', () => {
     const s = newState(0);
     expect(CONFIG.balls.baseCost).toBe(10);
     expect(priceBall(s)).toBe(10);
-    s.ballsPurchased = 1; expect(priceBall(s)).toBe(13);
-    s.ballsPurchased = 4; expect(priceBall(s)).toBe(Math.ceil(10 * Math.pow(1.25, 4)));
+    s.ballsPurchased = 1; expect(priceBall(s)).toBe(12);
+    s.ballsPurchased = 4; expect(priceBall(s)).toBe(Math.ceil(10 * Math.pow(1.2, 4)));
   });
   it('starting balls from skills are not paid purchases; Rebirth resets the counter', () => {
     const s = newState(0);
