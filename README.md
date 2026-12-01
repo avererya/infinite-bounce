@@ -2,7 +2,7 @@
 
 A mobile-first, physics-based incremental idle game. Balls bounce around an industrial chamber; every time one strikes an active bounce pad you earn cash. Reinvest in more balls, more pads, higher-tier balls, pad levels and upgrades. **No ads, no microtransactions, no accounts, no backend.**
 
-Status: **v0.3.4** — nine chambers, 25 ball tiers, Rebirth/Core skill tree, tier-based merge prices, Core Drop Rebirth bonus minigame. Design in [GAME_DESIGN.md](GAME_DESIGN.md), changes in [CHANGELOG.md](CHANGELOG.md), full v0.2.3 + v0.3 report in [docs/REPORT.md](docs/REPORT.md), latest reports [docs/REPORT-v0.3.3.md](docs/REPORT-v0.3.3.md) and [docs/REPORT-core-drop.md](docs/REPORT-core-drop.md).
+Status: **v0.4.1** — nine chambers, 25 ball tiers, Rebirth/Core skill tree, tier-based merge prices, Auto Merge, bulk purchasing, four active abilities and the Core Drop Rebirth bonus. Design in [GAME_DESIGN.md](GAME_DESIGN.md), changes in [CHANGELOG.md](CHANGELOG.md), full v0.2.3 + v0.3 report in [docs/REPORT.md](docs/REPORT.md), latest reports [docs/REPORT-v0.4.0.md](docs/REPORT-v0.4.0.md) and [docs/REPORT-core-drop.md](docs/REPORT-core-drop.md).
 
 ## Stack
 
@@ -13,7 +13,7 @@ TypeScript · Vite · Matter.js (physics) · Canvas 2D (rendering) · vanilla DO
 ```bash
 npm install
 npm run dev          # http://localhost:5173 (open on a phone via your LAN IP to test touch)
-npm test             # 369 automated tests
+npm test             # 411 automated tests
 npm run typecheck    # tsc --noEmit
 npm run build        # type-check + production build into dist/
 npm run preview      # serve dist/ locally (service worker only registers in production builds)
@@ -46,6 +46,11 @@ Dev/analysis tools:
 * v0.3.2: `npx tsx scripts/gravity-bench.ts` (regenerates `src/core/measured-gravity.ts`), `gravity-compat.ts`, `v032-sim.ts --part fresh|prices|access|campaigns|casual`, browser check `npm run build && npx tsx scripts/v032-check.ts`.
 * v0.3.3: `npx tsx scripts/v033-sim.ts --part prices|playtest|grid|fresh|extended|inventories|campaigns` (writes `docs/v033-*.md`; merge price candidates live in `src/sim/mergecurves.ts`), browser check `npm run build && npx tsx scripts/v033-check.ts [--shots]`. Merge prices are configured in `CONFIG.merge.stages`.
 * `npm run build && npx tsx scripts/v030-check.ts` — chamber picker, collection, Starting Tier and large-number browser flows (headless Chrome; set `CHROME_PATH`).
+
+## v0.4 commands
+* `npx tsx scripts/surge-bench.ts` — Gravity Surge physics benchmark (regenerates `src/core/measured-surge.ts`, writes `docs/surge-bench.md`).
+* `npx tsx scripts/v040-sim.ts --part growth|extended|campaigns|abilities|casual|offline` — v0.4.0 studies (ball growth rates, campaigns with and without abilities / Auto Merge, ability usage policies, casual 30/90/365 days, headless offline-rate protection); each writes `docs/v040-<part>.md/.json`.
+* `npm run build && npx tsx scripts/v040-check.ts` — headless-browser checks for the ability strip, bulk buttons, Auto Merge, the tree and a 100-ball performance run (writes `docs/v040-browser.md`, screenshots in `docs/screenshots/v040-*.png`).
 
 ## Deploying to Cloudflare Pages
 

@@ -1,8 +1,12 @@
 import {
-  addCash, buyBall, buyPad, buyUpgrade, ballsFull, executeMerge, lowestPadSlot, mergeBest, type MergePlan, recordHit, rollDoubleHit, upgradeLowestPad, upgradePad,
+  addCash, autoMergeInterval, autoMergeOnce, stepAutoMergeTimer, ballsFull, executeBulk, executeMerge, lowestPadSlot, mergeBest, planBulk, type BulkKind, type BulkPlan,
+  type MergePlan, type MergeResult, recordHit, rollDoubleHit, upgradePad,
 } from './core/actions';
-import { CONFIG, tierDef, type UpgradeId } from './core/config';
-import { gravityKickScale, hitValue, stateCritChance, stateGravity, stateGravityMultiplier } from './core/economy';
+import { CONFIG, tierDef, type AbilityId, type UpgradeId } from './core/config';
+import { expectedCritFactor, gravityKickScale, hitValue, liveCritChance, stateGravity, stateGravityMultiplier } from './core/economy';
+import { NO_EFFECTS, activateAbility, activeEffects, syncAbilityClock, tickAbilityStats, type ActivateResult, type ActiveEffects } from './core/abilities';
+import { addAmount } from './core/numeric';
+import type { AutoMergeSettings } from './core/state';
 import { formatMoney } from './core/format';
 import { claimOffline, type OfflineReport } from './core/offline';
 import { performPrestige, type PrestigeResult } from './core/prestige';
@@ -32,6 +36,17 @@ export class Game {
   world: PhysicsWorld;
   rate: RateTracker;
   private earnedThisFrame = 0;
+  /** v0.4.0: the same frame's earnings with temporary ability payout effects removed (offline baseline) */
+  private baselineThisFrame = 0;
+  /** v0.4.0: effects of the running abilities, refreshed every frame and before every transaction */
+  fx: ActiveEffects = NO_EFFECTS;
+  private appliedGravity = -1;
+  /** v0.4.0 Auto Merge: seconds since the last attempt (transient: resets on reload and Rebirth; never accumulates missed attempts) */
+  private autoMergeTimer = 0;
+  private abilitySecAcc = 0;
+  /** latest automatic merge (UI flash / tests) */
+  lastAutoMerge: MergeResult | null = null;
+  autoMergeCount = 0;
   private secAcc = 0;
   private saveAcc = 0;
   private last = 0;
@@ -68,12 +83,18 @@ export class Game {
     const s = this.state;
     const level = s.padLevels[slot];
     if (level === undefined) return;
-    // two independent rolls per qualifying collision: critical, then Double Hit (which repeats the final payout, crit included)
-    const crit = Math.random() < stateCritChance(s);
-    const v = hitValue(s, tier, level, crit);
+    const fx = this.fx;
+    // two independent rolls per qualifying collision: critical (100 % during Critical Frenzy), then Double Hit (repeats the final payout)
+    const crit = Math.random() < liveCritChance(s, fx);
+    const v = hitValue(s, tier, level, crit, fx);
     const double = rollDoubleHit(s, Math.random());
     const total = recordHit(s, v, crit, double);
     this.earnedThisFrame += total;
+    // offline baseline: what this collision would have paid without temporary abilities (Overdrive exact, Frenzy as the normal expectation)
+    const k = double ? 2 : 1;
+    this.baselineThisFrame += fx.frenzy ? hitValue(s, tier, level, false) * expectedCritFactor(s) * k : total / fx.incomeMult;
+    if (fx.incomeMult > 1) for (const st of [s.run, s.lifetime]) { st.overdriveEarned = addAmount(st.overdriveEarned, total); st.overdriveBonus = addAmount(st.overdriveBonus, total * (1 - 1 / fx.incomeMult)); }
+    if (fx.frenzy && crit) { s.run.frenzyCrits++; s.lifetime.frenzyCrits++; }
     this.renderer.flashPad(slot);
     this.renderer.addFloat(x, y, (crit ? '★' : '') + '+' + formatMoney(total) + (double ? ' ×2' : ''), crit ? '#ffd84a' : double ? '#7af8ff' : padColor(level) === '#7d8da3' ? '#cfe3ff' : padColor(level), crit);
   }
@@ -82,11 +103,21 @@ export class Game {
   applyState() {
     this.renderer.setChamber(getChamber(this.state.chamber));
     this.world.setPadCount(this.state.padLevels.length);
-    this.world.setGravity(stateGravity(this.state)); // Gravity upgrade (regular + permanent); minimum rebound follows it
-    this.world.bouncePower = gravityKickScale(stateGravityMultiplier(this.state)); // constant kick height (docs/gravity-compat.md)
+    this.fx = activeEffects(this.state, Date.now());
+    this.applyGravity();
     this.world.syncBalls(this.state.balls);
     this.renderer.opts = { ...this.state.settings };
   }
+
+  /** Gravity = regular + permanent + Gravity Surge (additive, relative to baseline); minimum rebound and √g kick follow it */
+  private applyGravity() {
+    const g = stateGravityMultiplier(this.state, this.fx);
+    if (g === this.appliedGravity) return;
+    this.appliedGravity = g;
+    this.world.setGravity(stateGravity(this.state, this.fx));
+    this.world.bouncePower = gravityKickScale(g); // constant kick height (docs/gravity-compat.md)
+  }
+
 
   // ---------- lifecycle ----------
   start() {
@@ -109,6 +140,11 @@ export class Game {
   get rebirthPending(): boolean { return !!this.state.pendingRebirth; }
 
   private frame(dt: number) {
+    const now = Date.now();
+    syncAbilityClock(this.state, now);
+    this.fx = activeEffects(this.state, now);
+    this.applyGravity(); // Surge start/expiry takes effect on the next physics step
+    this.renderer.overdrive = this.fx.incomeMult > 1;
     if (this.rebirthPending) {
       // frozen machine: no physics, no income, no play time; keep drawing the last frame under the Core Drop overlay
       this.renderer.draw(this.world, this.state.padLevels, 0);
@@ -118,8 +154,15 @@ export class Game {
     }
     this.world.step(dt);
     this.renderer.draw(this.world, this.state.padLevels, dt);
-    this.rate.tick(dt, this.earnedThisFrame);
+    // Gravity Surge changes the hit RATE, which cannot be separated per hit: those seconds (plus 3 s of settling) are left out of the offline EMA
+    const gs = this.state.abilities.gravitySurge;
+    const exclude = gs.activeUntil > 0 && now < gs.activeUntil + 3000 && now >= gs.startedAt;
+    this.rate.tick(dt, this.earnedThisFrame, this.baselineThisFrame, exclude);
     this.earnedThisFrame = 0;
+    this.baselineThisFrame = 0;
+    this.abilitySecAcc += dt;
+    if (this.abilitySecAcc >= 1) { tickAbilityStats(this.state, now, this.abilitySecAcc); this.abilitySecAcc = 0; }
+    this.tickAutoMerge(dt, now);
     this.secAcc += dt;
     if (this.secAcc >= 1) {
       const whole = Math.floor(this.secAcc);
@@ -171,6 +214,24 @@ export class Game {
   onHidden() { this.persist(); }
   onVisible() { this.handleOffline(); this.last = performance.now(); }
 
+  /**
+   * Auto Merge: at most one attempt per interval of the current rank; the timer never banks more than one interval, so a long frame
+   * (or a hidden tab: the frame loop does not run at all) never produces a catch-up batch. Uses the shared merge transaction.
+   */
+  private tickAutoMerge(dt: number, now: number) {
+    const iv = autoMergeInterval(this.state);
+    if (!Number.isFinite(iv) || !this.state.automation.autoMerge.enabled || this.rebirthPending) { this.autoMergeTimer = 0; return; }
+    const step = stepAutoMergeTimer(this.autoMergeTimer, dt, iv);
+    this.autoMergeTimer = step.timer;
+    if (!step.fire) return;
+    const r = autoMergeOnce(this.state, now);
+    if (!r) return;
+    this.lastAutoMerge = r; this.autoMergeCount++;
+    this.showMerge(r, false);
+    this.world.syncBalls(this.state.balls);
+    this.ev.changed();
+  }
+
   // ---------- player actions ----------
   private done(msg?: string) {
     this.applyState();
@@ -179,36 +240,62 @@ export class Game {
     this.ev.changed();
   }
 
-  buyBall(): boolean {
-    if (this.rebirthPending) return false;
-    if (ballsFull(this.state)) { this.ev.toast('Chamber is at capacity — merge balls to free a slot'); return false; }
-    const id = buyBall(this.state);
-    if (id === null) return false;
-    this.done();
-    return true;
+  /** v0.4.0 bulk purchase plan for the Machine / Upgrades buttons (pure; what the button shows) */
+  planPurchase(kind: BulkKind, id?: UpgradeId): BulkPlan {
+    return planBulk(this.state, kind, this.state.settings.bulk, id);
   }
 
-  buyPad(): boolean {
-    if (this.rebirthPending) return false;
-    const slot = buyPad(this.state);
-    if (slot === null) return false;
-    this.done();
-    return true;
+  /**
+   * Execute exactly the plan the button showed (revalidated: same count and total from the current state, else nothing is bought).
+   * Without a plan, the current selection is planned now.
+   */
+  purchase(kind: BulkKind, shown?: BulkPlan, id?: UpgradeId): number {
+    if (this.rebirthPending) return 0;
+    if (kind === 'ball' && ballsFull(this.state)) { this.ev.toast('Chamber is at capacity — merge balls to free a slot'); return 0; }
+    const plan = shown ?? this.planPurchase(kind, id);
+    const slot = kind === 'padUp' ? lowestPadSlot(this.state) : -1;
+    const n = executeBulk(this.state, plan) ?? 0;
+    if (n > 0) { if (slot >= 0) this.renderer.flashPad(slot); this.done(); }
+    return n;
   }
+
+  buyBall(): boolean { return this.purchase('ball', planBulk(this.state, 'ball', 1)) > 0; }
+  buyPad(): boolean { return this.purchase('pad', planBulk(this.state, 'pad', 1)) > 0; }
 
   upgradePad(slot?: number): boolean {
     if (this.rebirthPending) return false;
-    const target = slot ?? lowestPadSlot(this.state);
-    const ok = slot === undefined ? upgradeLowestPad(this.state) !== null : upgradePad(this.state, target);
-    if (ok) { this.renderer.flashPad(target); this.done(); }
+    if (slot === undefined) return this.purchase('padUp', planBulk(this.state, 'padUp', 1)) > 0;
+    const ok = upgradePad(this.state, slot);
+    if (ok) { this.renderer.flashPad(slot); this.done(); }
     return ok;
   }
 
   buyUpgrade(id: UpgradeId, count: number | 'max'): boolean {
-    if (this.rebirthPending) return false;
-    const n = buyUpgrade(this.state, id, count);
-    if (n > 0) this.done();
-    return n > 0;
+    const q = count === 'max' ? 'max' : (Math.max(1, Math.floor(count)) as 1);
+    return this.purchase('upgrade', planBulk(this.state, 'upgrade', q, id), id) > 0;
+  }
+
+  setBulk(q: GameState['settings']['bulk']) { this.state.settings.bulk = q; this.persist(); this.ev.changed(); }
+
+  // ---------- v0.4.0 abilities / automation ----------
+  activateAbility(id: AbilityId): ActivateResult {
+    if (this.rebirthPending) return { ok: false, reason: 'cooldown' };
+    const r = activateAbility(this.state, id, Date.now());
+    if (r.ok) { this.fx = activeEffects(this.state, Date.now()); this.applyGravity(); this.persist(); this.ev.changed(); }
+    return r;
+  }
+
+  setAutoMerge(p: Partial<AutoMergeSettings>) {
+    Object.assign(this.state.automation.autoMerge, p);
+    this.autoMergeTimer = 0;
+    this.persist();
+    this.ev.changed();
+  }
+
+  private showMerge(r: MergeResult, burst = true) {
+    const ball = this.world.mergeBodies(r.removed[0], r.removed[1], r.created, r.tier);
+    if (burst || !this.state.settings.reducedEffects) this.renderer.mergeBurst(ball.body.position.x, ball.body.position.y, tierDef(r.tier).glow, tierDef(r.tier).color);
+    if (burst) this.renderer.addFloat(ball.body.position.x, ball.body.position.y - 14, `${tierDef(r.tier).name}!`, tierDef(r.tier).color, true);
   }
 
   /**
@@ -218,12 +305,11 @@ export class Game {
    */
   mergeBest(shown?: MergePlan): boolean {
     if (this.rebirthPending) return false;
-    const r = shown ? executeMerge(this.state, shown) : mergeBest(this.state);
+    const now = Date.now();
+    const r = shown ? executeMerge(this.state, shown, now) : mergeBest(this.state, now);
     if (!r) return false;
     this.state.flags.mergeTutorialSeen = true; // the player found merging on their own
-    const ball = this.world.mergeBodies(r.removed[0], r.removed[1], r.created, r.tier);
-    this.renderer.mergeBurst(ball.body.position.x, ball.body.position.y, tierDef(r.tier).glow, tierDef(r.tier).color);
-    this.renderer.addFloat(ball.body.position.x, ball.body.position.y - 14, `${tierDef(r.tier).name}!`, tierDef(r.tier).color, true);
+    this.showMerge(r);
     this.done();
     return true;
   }
@@ -250,8 +336,10 @@ export class Game {
 
   private startNextRun() {
     this.rate = new RateTracker(this.state.rate);
-    this.earnedThisFrame = 0;
+    this.earnedThisFrame = 0; this.baselineThisFrame = 0;
+    this.autoMergeTimer = 0; // the Auto Merge timer restarts with the new run (settings persist)
     this.world = this.makeWorld(); // rebuild the chamber from the new starting inventory
+    this.appliedGravity = -1;
     this.applyState();
     this.persist();
   }
@@ -262,9 +350,14 @@ export class Game {
    * player saw, so a stale or repeated confirmation is ignored. The lock is written to storage immediately.
    */
   confirmRebirth(expectedPrestiges: number, chamber: string): PendingRebirth | null {
-    const tx = lockRebirth(this.state, Date.now(), expectedPrestiges, chamber);
+    const now = Date.now();
+    const tx = lockRebirth(this.state, now, expectedPrestiges, chamber); // also ends running abilities (cooldowns start now)
     if (!tx) return null;
-    this.earnedThisFrame = 0;
+    this.earnedThisFrame = 0; this.baselineThisFrame = 0;
+    // Auto Merge stops with the locked machine; its settings persist and the timer restarts with the next run
+    this.autoMergeTimer = 0; this.lastAutoMerge = null; this.autoMergeCount = 0;
+    this.fx = activeEffects(this.state, now);
+    this.applyGravity();
     this.persist();
     this.ev.coreDrop(tx);
     this.ev.changed();
@@ -362,8 +455,10 @@ export class Game {
   private replaceState(st: GameState) {
     this.state = st;
     this.rate = new RateTracker(st.rate);
+    this.autoMergeTimer = 0;
     // rebuild physics from scratch
     this.world = this.makeWorld();
+    this.appliedGravity = -1;
     this.applyState();
     this.ev.changed();
   }

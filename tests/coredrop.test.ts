@@ -1,4 +1,7 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
+import { ABILITIES, type AbilityId } from '../src/core/config';
+import { abilityStatus, activeEffects } from '../src/core/abilities';
+import { headlessGame, installClock, type Clock } from '../src/sim/headless';
 import { BOARD, BONUS_LEVELS, MIN_BONUS, PHYS, SLOT_BONUS, clampRelease, geometry, simulateDrop, slotAt } from '../src/coredrop/board';
 import { CONFIG, PRESTIGE } from '../src/core/config';
 import { claimOffline } from '../src/core/offline';
@@ -280,18 +283,18 @@ describe('Core Drop transaction', () => {
   });
 });
 
-describe('Core Drop save migration (schema 8 → 9)', () => {
+describe('Core Drop save migration (schema 9 → 10)', () => {
   const v8 = () => {
     const s = eligible(3);
     s.meta.prestiges = 4; s.meta.cores = 120; s.meta.lifetimeCoresEarned = 150; s.meta.highestCoreReward = 40;
     s.meta.history = [{ n: 4, at: 1, durationSeconds: 100, runEarnings: 5e6, cores: 40, highestTier: 3, peakBalls: 5, peakRate: 10, threshold: T, chamber: 'box' }];
     const st: any = JSON.parse(JSON.stringify(s));
-    delete st.meta.coreDrop; delete st.pendingRebirth; st.version = 8;
+    delete st.meta.coreDrop; delete st.pendingRebirth; st.version = 9;
     return { st, s };
   };
   it('adds zeroed statistics and no pending Rebirth; nothing else changes', () => {
     const { st, s } = v8();
-    const out = deserialize(JSON.stringify({ v: 8, savedAt: 1, state: st }), 2);
+    const out = deserialize(JSON.stringify({ v: 9, savedAt: 1, state: st }), 2);
     expect(out.version).toBe(CONFIG.saveVersion);
     expect(out.meta.coreDrop).toEqual({ drops: 0, skips: 0, fallbacks: 0, bonusCores: 0, skipBonusCores: 0, landings: [0, 0, 0, 0], highestBonus: 0, sumLandingPct: 0, sumEffectivePct: 0 });
     expect(out.pendingRebirth).toBeUndefined();
@@ -303,7 +306,90 @@ describe('Core Drop save migration (schema 8 → 9)', () => {
   });
   it('is idempotent', () => {
     const { st } = v8();
-    const once = MIGRATIONS[8]!(st);
-    expect(MIGRATIONS[8]!(once)).toEqual(once);
+    const once = MIGRATIONS[9]!(st);
+    expect(MIGRATIONS[9]!(once)).toEqual(once);
+    // a v0.3.3 (schema 8) save goes through the Overdrive step and then this one
+    const old8: any = JSON.parse(JSON.stringify(st)); delete old8.abilities; delete old8.automation; delete old8.abilityClock;
+    const out = deserialize(JSON.stringify({ v: 8, savedAt: 1, state: old8 }), 2);
+    expect(out.meta.coreDrop.drops).toBe(0); expect(out.automation.autoMerge.enabled).toBe(false); expect(out.meta.cores).toBe(120);
+  });
+});
+
+describe('Core Drop × v0.4.0 Overdrive integration (headless Game, real physics)', () => {
+  const T1 = 1_800_000_000_000;
+  let restore: (() => void) | null = null;
+  afterEach(() => { restore?.(); restore = null; });
+  const ODR = { od_overdrive: 1, od_gravity: 1, od_frenzy: 1, od_madness: 1, idle_eff: 1, idle_automerge: 10 };
+  const machine = () => {
+    const s = newState(T1, 1e9);
+    s.meta.prestiges = 1; s.meta.skillRanks = { ...ODR }; s.meta.currentThreshold = PRESTIGE.threshold;
+    s.balls = new Array(30).fill(0).map((_, i) => ({ id: i + 1, tier: 1 + (i % 3) })); s.nextBallId = 31;
+    s.padLevels = [3, 3, 2, 2]; s.lastActive = T1;
+    s.automation.autoMerge = { enabled: true, minBalls: 1, maxTier: 0, reserve: 0 };
+    s.run.cashEarned = PRESTIGE.threshold * 9; s.lifetime.cashEarned = s.run.cashEarned;
+    return s;
+  };
+  const start = (acts: AbilityId[]) => {
+    const clock: Clock = { t: T1 };
+    restore = installClock(clock, 11);
+    const h = headlessGame(machine(), clock);
+    h.step(2);
+    for (const id of acts) expect(h.game.activateAbility(id).ok).toBe(true);
+    h.step(3);
+    return { ...h, clock };
+  };
+  const ALL: AbilityId[] = ['overdrive', 'gravitySurge', 'criticalFrenzy', 'mergeMadness'];
+  for (const acts of [['overdrive'], ['gravitySurge'], ['criticalFrenzy'], ['mergeMadness'], ALL] as AbilityId[][]) {
+    it(`Rebirth while ${acts.join(' + ')} active: effects end at lock, full cooldowns start, Core Drop is unaffected`, () => {
+      const h = start(acts);
+      const g = h.game;
+      for (const id of acts) expect(abilityStatus(g.state, id, h.clock.t).phase).toBe('active');
+      const base = prestigeReward(g.state);
+      const lockAt = h.clock.t;
+      const tx = g.confirmRebirth(1, 'box')!;
+      expect(tx.baseCores).toBe(base); // live ability income before the lock counts normally (it is in run earnings)
+      expect(activeEffects(g.state, lockAt + 1)).toEqual({ incomeMult: 1, gravityAdd: 0, frenzy: false, mergeDiscount: 0 });
+      for (const id of acts) expect(g.state.abilities[id].cooldownUntil).toBe(lockAt + ABILITIES[id].cooldown * 1000);
+      // frozen machine: no income, no merges (Auto Merge stopped), no activations
+      const snap = JSON.stringify({ cash: g.state.cash, e: g.state.run.cashEarned, b: g.state.balls, m: g.state.run.merges });
+      h.step(30);
+      expect(JSON.stringify({ cash: g.state.cash, e: g.state.run.cashEarned, b: g.state.balls, m: g.state.run.merges })).toBe(snap);
+      expect(g.autoMergeCount).toBe(0);
+      for (const id of ALL) expect(g.activateAbility(id).ok).toBe(false);
+      // the drop is a pure function of the committed seed and position: abilities cannot change it
+      g.dropCoreBall(tx.id, 160);
+      const r = g.resolveCoreDrop(tx.id)!;
+      expect(r.slot).toBe(simulateDrop(160, tx.seed).slot);
+      expect(r.bonusCores).toBe(coreDropBonus(base, r.bonus!)); // no ability multiplier on the bonus
+      const cd = { ...g.state.abilities };
+      h.step(10); // cooldowns keep elapsing in real time
+      const res = g.settleCoreDrop(tx.id)!;
+      expect(res.cores).toBe(r.finalCores);
+      for (const id of ALL) expect(g.state.abilities[id].cooldownUntil).toBe(cd[id].cooldownUntil); // preserved, not reset
+      for (const id of acts) expect(abilityStatus(g.state, id, h.clock.t).phase).toBe('cooldown'); // not reactivated
+      expect(g.state.automation.autoMerge.enabled).toBe(true); // settings persist into the next machine
+      expect(g.state.meta.skillRanks.od_overdrive).toBe(1);
+      const before = g.state.run.cashEarned;
+      h.step(20);
+      expect(g.state.run.cashEarned).toBeGreaterThan(before); // the next machine earns
+    });
+  }
+  it('Auto Merge resumes on the next machine with a fresh timer', () => {
+    const h = start([]);
+    const g = h.game;
+    const tx = g.confirmRebirth(1, 'box')!;
+    g.skipCoreDrop(tx.id);
+    g.settleCoreDrop(tx.id);
+    g.state.balls = [{ id: 1, tier: 1 }, { id: 2, tier: 1 }]; g.state.nextBallId = 3; g.state.cash = 1e6;
+    g.applyState();
+    h.step(2);
+    expect(g.state.run.merges).toBeGreaterThan(0);
+  });
+  it('a reload during Core Drop keeps abilities ended and the machine frozen', () => {
+    const h = start(['overdrive']);
+    const tx = h.game.confirmRebirth(1, 'box')!;
+    const s = deserialize(h.storage.getItem(CONFIG.saveKey)!, h.clock.t + 60_000);
+    expect(s.pendingRebirth!.id).toBe(tx.id);
+    expect(activeEffects(s, h.clock.t + 60_000).incomeMult).toBe(1);
   });
 });

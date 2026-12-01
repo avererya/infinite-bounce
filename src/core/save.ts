@@ -5,7 +5,9 @@ import { SKILL_NODES, ROOT_ID } from './skillconfig';
 import { BONUS_LEVELS, BOARD_VERSION, MIN_BONUS, SLOT_BONUS, bonusForSlot, clampRelease } from '../coredrop/board';
 import { coreDropBonus, coreDropFinal } from './rebirthtx';
 import { emptyCoreDropStats, type CoreDropMode, type CoreDropStats, type PendingRebirth } from './state';
-import { defaultSettings, emptyChamberStats, emptyTierMergeCounts, emptyStats, newMeta, newState, freshState, type ChamberStats, type GameState, type Meta, type PrestigeRecord, type Stats } from './state';
+import { ABILITY_IDS } from './config';
+import { syncAbilityClock } from './abilities';
+import { defaultAutomation, emptyAbilities, defaultSettings, emptyChamberStats, emptyTierMergeCounts, emptyStats, newMeta, newState, freshState, type ChamberStats, type GameState, type Meta, type PrestigeRecord, type Stats } from './state';
 import { discoverTier } from './chamberlogic';
 import { discounted, skillEffects } from './skills';
 import { MAX_AMOUNT, sanitizeAmount } from './numeric';
@@ -160,12 +162,53 @@ MIGRATIONS[7] = (old) => {
 };
 
 /**
- * v8 (v0.3.3) -> v9 (Core Drop): Core Drop statistics start at zero and no Rebirth is pending. Purely additive: no balance, history
+ * v8 (v0.3.3) -> v9 (v0.4.0): Overdrive. Purely additive: ability timers start never-activated, Auto Merge settings start at their
+ * defaults (disabled, minimum 1 ball, unlimited tier, $0 reserve), the bulk quantity starts at ×1, the new Overdrive and Auto Merge
+ * skill nodes start at rank 0 (the reserved "Automatic Merging" slot was never purchasable, so no save holds ranks for it) and the new
+ * statistics start at 0 (sanitizeStats defaults). Nothing historical is invented; every existing field passes through unchanged.
+ */
+MIGRATIONS[8] = (old) => {
+  if (!old || typeof old !== 'object') return old;
+  const settings = old.settings && typeof old.settings === 'object' ? { ...old.settings, bulk: 1 } : { bulk: 1 };
+  return { ...old, settings, abilities: emptyAbilities(), automation: defaultAutomation() };
+};
+
+/** ability timers from an untrusted save: finite, non-negative, capped to what their snapshot allows (abilities.syncAbilityClock) */
+export function sanitizeAbilities(x: unknown, now: number, savedClock?: unknown): GameState['abilities'] {
+  const out = emptyAbilities();
+  const o: any = x && typeof x === 'object' ? x : {};
+  for (const id of ABILITY_IDS) {
+    const t = o[id] && typeof o[id] === 'object' ? o[id] : {};
+    const n = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) && v >= 0 && v <= 1e15 ? v : 0);
+    out[id] = { startedAt: n(t.startedAt), activeUntil: n(t.activeUntil), cooldownUntil: n(t.cooldownUntil), rank: Math.min(10, Math.floor(n(t.rank))), value: Math.min(100, n(t.value)), duration: n(t.duration) };
+  }
+  // a save written at a LATER wall-clock time than now means the clock moved backwards while the game was closed: shift, never extend
+  const clock = typeof savedClock === 'number' && Number.isFinite(savedClock) && savedClock > 0 && savedClock <= 1e15 ? savedClock : now;
+  const tmp = { abilities: out, abilityClock: clock } as GameState;
+  syncAbilityClock(tmp, now);
+  return out;
+}
+
+export function sanitizeAutomation(x: unknown, ballCap: number): GameState['automation'] {
+  const d = defaultAutomation();
+  const o: any = x && typeof x === 'object' && (x as any).autoMerge && typeof (x as any).autoMerge === 'object' ? (x as any).autoMerge : {};
+  return {
+    autoMerge: {
+      enabled: typeof o.enabled === 'boolean' ? o.enabled : d.autoMerge.enabled,
+      minBalls: int(o.minBalls, d.autoMerge.minBalls, 1, Math.max(1, ballCap)),
+      maxTier: (() => { const t = int(o.maxTier, 0, 0, CONFIG.tiers.maxTier); return t === 1 ? 0 : t; })(),
+      reserve: sanitizeAmount(o.reserve, 0),
+    },
+  };
+}
+
+/**
+ * v9 (v0.4.0) -> v10 (v0.4.1 Core Drop): Core Drop statistics start at zero and no Rebirth is pending. Purely additive: no balance, history
  * record or statistic is changed, and nothing is awarded for Rebirths completed before Core Drop (their history keeps the original
  * reward and gets no invented Core Drop outcome). Idempotent: existing Core Drop data (e.g. a re-run on an already-migrated object)
  * is kept and sanitized later.
  */
-MIGRATIONS[8] = (old) => {
+MIGRATIONS[9] = (old) => {
   if (!old || typeof old !== 'object') return old;
   const meta = old.meta && typeof old.meta === 'object' ? { ...old.meta } : old.meta;
   if (meta && typeof meta === 'object' && !(meta.coreDrop && typeof meta.coreDrop === 'object')) meta.coreDrop = emptyCoreDropStats();
@@ -264,7 +307,7 @@ export function sanitizeMeta(raw: any): Meta {
   if (m.prestiges >= 1) {
     // SKILL_NODES is ordered so every node's prerequisites come first
     for (const n of SKILL_NODES) {
-      if (n.id === ROOT_ID || n.reserved) continue;
+      if (n.id === ROOT_ID || n.reserved || n.hub) continue;
       const rank = int(ranksRaw[n.id], 0, 0, n.maxRank);
       if (rank > 0 && prereqsMet(m, n)) m.skillRanks[n.id] = rank;
     }
@@ -371,6 +414,7 @@ export function sanitizeState(raw: any, now = Date.now()): GameState {
   const rs = raw.settings && typeof raw.settings === 'object' ? raw.settings : {};
   const ds = defaultSettings();
   const settings = {
+    bulk: ([1, 5, 10, 'max'] as const).find((q) => q === rs.bulk) ?? ds.bulk,
     trails: typeof rs.trails === 'boolean' ? rs.trails : ds.trails,
     floatingText: typeof rs.floatingText === 'boolean' ? rs.floatingText : ds.floatingText,
     reducedEffects: typeof rs.reducedEffects === 'boolean' ? rs.reducedEffects : ds.reducedEffects,
@@ -401,6 +445,9 @@ export function sanitizeState(raw: any, now = Date.now()): GameState {
     lastOfflineClaim: num(raw.lastOfflineClaim, 0, 0, 1e15),
     settings,
     meta,
+    abilities: sanitizeAbilities(raw.abilities, now, raw.abilityClock),
+    automation: sanitizeAutomation(raw.automation, capacity),
+    abilityClock: now,
     flags: {
       mergeTutorialSeen: !!(raw.flags && raw.flags.mergeTutorialSeen),
       ...(raw.flags && typeof raw.flags.notice === 'string' && raw.flags.notice ? { notice: raw.flags.notice.slice(0, 400) } : {}),

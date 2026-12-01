@@ -74,8 +74,8 @@ export const CONFIG = {
   /** a brand-new save begins with this much cash (v0.3: a lone ball in The Box earns ≈ 0.1 $/s, so without it the first extra ball takes minutes) */
   newGame: { startingCash: 10 },
   /** app version (keep in sync with package.json and public/sw.js; a test enforces this) */
-  appVersion: '0.3.4',
-  saveVersion: 9,
+  appVersion: '0.4.1',
+  saveVersion: 10,
   saveKey: 'infinite-bounce:save',
   backupKey: 'infinite-bounce:save.bak',
 
@@ -186,6 +186,18 @@ export const CONFIG = {
     minHistorySeconds: 30,
     historyCapSeconds: 3600,
   },
+
+  /**
+   * v0.4.0 Auto Merge (Idle branch node idle_automerge). Rank r performs at most ONE automatic merge per intervals[r − 1] seconds while
+   * the machine is running (no offline merges, no catch-up batches). Prices are Cores per rank (index = current rank).
+   */
+  autoMerge: {
+    intervals: [60, 30, 15, 10, 5, 2, 1, 0.5, 0.25, 0.1] as ReadonlyArray<number>,
+    costs: [10, 25, 50, 100, 250, 500, 1000, 2500, 5000, 10000] as ReadonlyArray<number>,
+  },
+
+  /** v0.4.0 manual bulk purchasing: hard ceiling on units one MAX purchase may plan (prices grow geometrically, so it is never reached in play) */
+  bulk: { options: [1, 5, 10, 'max'] as ReadonlyArray<number | 'max'>, maxUnits: 10000 },
 
   stats: {
     /** rolling window for the HUD cash/second display (seconds) */
@@ -329,3 +341,47 @@ export const MIN_PRICE = 1;
 export function prestigeThresholdFor(completedPrestiges: number, growth = PRESTIGE.thresholdGrowth): number {
   return Math.ceil(PRESTIGE.threshold * Math.pow(growth, Math.max(0, completedPrestiges)));
 }
+
+// ---------------------------------------------------------------------------------------------------------------------------------
+// v0.4.0 active abilities (Overdrive skill-tree branch). Pure data: rank r (1-based) uses index r − 1. Activation is free; each ability
+// has its own cooldown that starts when its effect ends. Effects and durations are snapshotted at activation.
+// ---------------------------------------------------------------------------------------------------------------------------------
+export type AbilityId = 'overdrive' | 'gravitySurge' | 'criticalFrenzy' | 'mergeMadness';
+export const ABILITY_IDS: AbilityId[] = ['overdrive', 'gravitySurge', 'criticalFrenzy', 'mergeMadness'];
+
+export interface AbilityDef {
+  id: AbilityId;
+  name: string;
+  /** skill-tree node that unlocks and ranks it */
+  node: string;
+  /** effect value per rank: Overdrive income multiplier, Gravity Surge +fraction of BASELINE gravity, Critical Frenzy crit chance, Merge Madness discount */
+  values: ReadonlyArray<number>;
+  /** active duration per rank, seconds */
+  durations: ReadonlyArray<number>;
+  /** seconds after the effect ends */
+  cooldown: number;
+  icon: string;
+  color: string;
+  short: string;
+}
+
+const ranks10 = (f: (r: number) => number) => Array.from({ length: 10 }, (_, i) => f(i + 1));
+
+export const ABILITIES: Record<AbilityId, AbilityDef> = {
+  overdrive: {
+    id: 'overdrive', name: 'Overdrive', node: 'od_overdrive', icon: '⚡', color: '#ffb547', short: 'OD',
+    values: ranks10((r) => 2 + r), durations: ranks10((r) => 25 + 5 * r), cooldown: 300,
+  },
+  gravitySurge: {
+    id: 'gravitySurge', name: 'Gravity Surge', node: 'od_gravity', icon: '⤓', color: '#4aa8ff', short: 'GS',
+    values: ranks10((r) => Math.round((0.45 + 0.05 * r) * 100) / 100), durations: ranks10((r) => 18 + 2 * r), cooldown: 180,
+  },
+  criticalFrenzy: {
+    id: 'criticalFrenzy', name: 'Critical Frenzy', node: 'od_frenzy', icon: '✦', color: '#c277ff', short: 'CF',
+    values: ranks10(() => 1), durations: ranks10((r) => 10 + 5 * r), cooldown: 300,
+  },
+  mergeMadness: {
+    id: 'mergeMadness', name: 'Merge Madness', node: 'od_madness', icon: '⊛', color: '#3dff9b', short: 'MM',
+    values: ranks10((r) => Math.round((0.73 + 0.02 * r) * 100) / 100), durations: ranks10((r) => 25 + 5 * r), cooldown: 300,
+  },
+};

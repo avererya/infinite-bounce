@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.3.4 — Core Drop
+## 0.4.1 — Core Drop
 
 ### Rebirth
 * **Core Drop**: confirming a Rebirth now locks the base Core reward (formula and Core Rewards modifiers unchanged) and the selected chamber, then opens a small Plinko-style board. Position one Core ball in the central release area (drag, tap, arrow keys or ◀ ▶) and drop it; it falls through seven rows of pegs into **10% | 7% | 4% | 2% | 4% | 7% | 10%** slots. Bonus Cores = `ceil(base × bonus)`, added to the same Rebirth (available + lifetime Cores). Continue completes the Rebirth with the existing reset.
@@ -10,13 +10,45 @@
 
 ### Safety
 * Persistent Rebirth transaction (`state.pendingRebirth`): awaiting → committed → resolved → settled. The drop seed is drawn at lock time and the release position is saved before the ball moves, so refreshing never re-rolls; reloads restore the exact step (a committed drop is replayed deterministically). Settlement is one mutation + one save write; repeated taps, stale screens and a second tab cannot settle twice.
-* While a Rebirth is pending the finished machine is frozen: no live or offline income, purchases, merges, skill purchases or new Rebirths. Offline time during Core Drop is credited to neither machine.
+* While a Rebirth is pending the finished machine is frozen: no live or offline income, purchases, merges, skill purchases, ability activations, Auto Merge or new Rebirths. Confirming a Rebirth ends active abilities (cooldowns start) and stops Auto Merge at the moment the reward is locked; cooldowns keep running in real time during Core Drop. Offline time during Core Drop is credited to neither machine.
 
 ### Statistics
 * New Core Drop section (drops / skips, landings per bonus, average landing and actual bonus, bonus Cores, highest bonus). Rebirth history entries record base reward, bonus, bonus Cores and played / skipped / fallback; older entries are unchanged.
 
-### Saves (schema 8 → 9)
+### Saves (schema 9 → 10)
 * Adds zeroed Core Drop statistics; no pending Rebirth. Nothing else changes; nothing is awarded retroactively.
+
+## 0.4.0 — Overdrive
+
+### Auto Merge (Idle branch)
+* New permanent node **Auto Merge** (`idle_automerge`, prerequisite Offline Efficiency only), 10 ranks: one automatic merge every 60 / 30 / 15 / 10 / 5 / 2 / 1 / 0.5 / 0.25 / 0.1 s for 10 / 25 / 50 / 100 / 250 / 500 / 1,000 / 2,500 / 5,000 / 10,000 Cores (19,435 total). The reserved Auto Buy and Smart Machine slots now follow Idle Mastery and stay unavailable.
+* Uses the same merge transaction as the Merge button (`mergeTier`): highest affordable pair, price revalidated, same per-tier counters and statistics.
+* Settings sheet (tap the chamber's Auto pill or the node inspector): on/off (default **off**), minimum balls to keep, maximum resulting tier (or unlimited), and a cash reserve that accepts `250K`, `1.5M`, `2e9`, `1e12` and shows a preview. Status line explains why it is waiting (off, minimum balls, no pairs, maximum tier, not enough cash, reserve).
+* Runs only while the game is open: no offline merges, no catch-up of missed intervals. Settings persist across reloads and Rebirths.
+
+### Bulk purchasing
+* ×1 / ×5 / ×10 / MAX for Add Ball, Add Pad, Upgrade Pad and every regular upgrade (one shared selector on the machine screen and the Upgrades screen). Prices are the exact sum of the individual prices; if fewer are affordable or allowed (capacity, max rank, pad slots), the affordable part is bought and the label says how many (for example "Add 3 Balls"). Pad upgrades go to the lowest pad first, exactly like repeated single upgrades. A purchase is re-planned at the tap and refused if its count or price changed.
+
+### Abilities (new "Overdrive" branch)
+* A fifth skill-tree branch with a free hub and four independent ability nodes, 10 ranks each, 10 / 25 / 75 / 200 / 500 / 1,250 / 3,000 / 7,500 / 20,000 / 50,000 Cores (82,560 per ability).
+  * **Overdrive**: income ×(2 + rank) for 25 + 5 × rank s, cooldown 300 s.
+  * **Gravity Surge**: gravity +(0.45 + 0.05 × rank) of baseline for 18 + 2 × rank s, cooldown 180 s (validated with real physics: `docs/surge-bench.md`).
+  * **Critical Frenzy**: every hit is a critical for 10 + 5 × rank s, cooldown 300 s.
+  * **Merge Madness**: merges cost (73 + 2 × rank) % less for 25 + 5 × rank s, cooldown 300 s.
+* Value and duration are fixed at activation. Timers use wall-clock time and survive reloads; moving the device clock backwards never lengthens an effect. Rebirth ends running effects and starts their full cooldown. Offline income is never boosted, and the saved offline rate excludes ability effects (`docs/v040-offline.md`).
+* Compact ability strip under the chamber (icon, remaining time or cooldown ring, locked state opens the tree), an "OVERDRIVE" chamber glow, struck-through merge price during Merge Madness.
+
+### Statistics
+* Automatic merges and their spending, activations per ability, ability active time, Overdrive earnings and bonus, Frenzy criticals, Madness merges and savings (shown once non-zero).
+
+### Saves (schema 8 → 9)
+* Additive: `abilities` (all locked/ready), `automation.autoMerge` (off), `abilityClock`, `settings.bulk` (×1). Nothing existing changes.
+
+### Ball price growth (investigated, NOT changed)
+* 25 / 22.5 / 20 / 17.5 / 15 % were simulated; the recommendation is in `docs/REPORT-v0.4.0.md`. The game still ships 25 %.
+
+### Tooling
+* `src/sim/headless.ts` (the real Game class headless with a fake clock), `scripts/surge-bench.ts` (regenerates `src/core/measured-surge.ts`), `scripts/v040-sim.ts --part growth|extended|campaigns|abilities|casual|offline`, `scripts/v040-check.ts` (headless browser). Cache `infinite-bounce-v0.4.0`, `package.json` 0.4.0.
 
 ## 0.3.3 — Tier-Based Merge Economy
 

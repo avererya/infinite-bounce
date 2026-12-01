@@ -1,4 +1,4 @@
-# Core Drop — implementation report (v0.3.4)
+# Core Drop — implementation report (v0.4.1)
 
 Labels used throughout: **MEASURED** = produced by running the shipped code (unit tests, headless simulation, headless browser).
 **SIMULATED** = economy/campaign model output (not player data). **CALCULATED** = arithmetic from formulas or measured distributions.
@@ -10,11 +10,11 @@ Labels used throughout: **MEASURED** = produced by running the shipped code (uni
   into one of seven slots (10 / 7 / 4 / 2 / 4 / 7 / 10 %). Bonus Cores = `ceil(base × bonus)`; Skip = +2 %.
 - Files: `src/coredrop/board.ts` (geometry + isolated physics), `src/core/rebirthtx.ts` (transaction state machine), `src/ui/coredrop.ts`
   (overlay), changes in `src/core/prestige.ts` (performPrestige split into `canLockRebirth` + `applyRebirth`, behaviour unchanged),
-  `src/core/state.ts`, `src/core/save.ts` (schema 9), `src/game.ts`, `src/ui/rebirth.ts`, `src/ui/ui.ts`, `src/main.ts`, `index.html`,
+  `src/core/state.ts`, `src/core/save.ts` (schema 10), `src/game.ts`, `src/ui/rebirth.ts`, `src/ui/ui.ts`, `src/main.ts`, `index.html`,
   `src/ui/styles.css`, `src/sim/prestigesim.ts` (optional Core Drop model for campaigns).
 - Tools: `scripts/coredrop-tune.ts` (board search), `scripts/coredrop-bench.ts` (benchmark → `docs/coredrop-bench.md/.json`),
-  `scripts/coredrop-check.ts` (headless browser flows + layout). Tests: `tests/coredrop.test.ts` (25 tests).
-- Version 0.3.4, save schema 9, service-worker cache `infinite-bounce-v0.3.4`.
+  `scripts/coredrop-check.ts` (headless browser flows + layout). Tests: `tests/coredrop.test.ts` (32 tests, 7 of them combined with Overdrive).
+- Built in parallel with v0.4.0 Overdrive, then merged onto it: version **0.4.1**, save schema **10**, service-worker cache `infinite-bounce-v0.4.1`.
 
 ## 2. Final Rebirth flow
 
@@ -159,17 +159,25 @@ normally afterwards (browser-tested). Offline caps, efficiency and Idle Mastery 
 
 ## 18. Overdrive integration status
 
-v0.4.0 Overdrive is not on `main` and had no open PR when this was written. Agreed with the Overdrive thread: whoever merges first
-takes schema 9; the other rebases to 10 with an additive migration. Integration hooks provided:
-- `rebirthLockHooks` in `src/core/rebirthtx.ts`: run once inside `lockRebirth`. Overdrive's `endAbilitiesForRebirth(state, now)`
-  (ends abilities, starts cooldowns, stops Auto Merge) should be registered here instead of inside `performPrestige`.
-- `game.rebirthPending` (and `state.pendingRebirth`): ability buttons and Auto Merge must not act while it is true. The frame loop
-  already returns early while pending, so timers driven by it do not run.
-- Settlement uses `applyRebirth`, the same reset as `performPrestige`; any new per-run fields Overdrive resets belong there.
-- Cooldowns stored as timestamps keep elapsing in real time; Core Drop never reads ability state, so no ability multiplier can reach
-  the bonus. The base reward is locked from run earnings, which already include ability income.
-The Overdrive combined tests (Rebirth during each ability, cooldown persistence, Auto Merge stop/restore) cannot run until both are
-on `main`; they are listed as outstanding.
+v0.4.0 Overdrive merged to `main` (PR #8) while Core Drop was in progress. As agreed with the Overdrive thread, Core Drop was merged
+on top of it and takes schema 10 (Overdrive kept schema 9). Conflicts (config, save, state, game, styles, changelog, README, version
+files, one v0.3.3 test) were resolved by keeping both sides; nothing of Overdrive's was dropped. Integration:
+- `lockRebirth` calls Overdrive's `endAbilitiesForRebirth(state, now)` when the reward is locked: running abilities end and start their
+  full cooldown; cooldowns already running keep their timestamps. `applyRebirth` still calls it at settlement (a no-op by then), so the
+  plain `performPrestige` path behaves as in v0.4.0.
+- `Game.confirmRebirth` stops Auto Merge (timer, last result and counter reset); the frame loop returns before physics, income, ability
+  statistics and the Auto Merge tick while a Rebirth is pending; `activateAbility` and the ability strip already refuse while
+  `game.rebirthPending` (Overdrive's hook now reads the real field).
+- At settlement the existing reset runs (`startNextRun` resets the Auto Merge timer); Auto Merge settings, ability ranks and remaining
+  cooldowns persist; nothing is reactivated.
+- Core Drop never reads ability state; the bonus is `ceil(base × slot%)` only.
+
+**Combined tests (MEASURED, headless `Game` with real main-machine physics, `src/sim/headless.ts`):** Rebirth while Overdrive,
+Gravity Surge, Critical Frenzy, Merge Madness, and all four are active → effects end at lock, cooldowns = lock time + full cooldown,
+30 s of frozen machine with no income / merges / Auto Merge, all activations refused, drop outcome equals the pure simulation, bonus
+has no ability multiplier, cooldowns preserved through settlement, not reactivated, Auto Merge setting persists and merges again on the
+next machine, the next machine earns; reload during Core Drop keeps abilities ended. Overdrive's own suite (411 tests) passes unchanged
+except one version-number pin.
 
 ## 19. Core Drop statistics
 
@@ -186,7 +194,8 @@ final reward. The Statistics history row shows "base X + Y (Core Drop +7%)".
 ## 21. Economy impact
 
 CALCULATED expected bonus per Rebirth: base 5 → +1 (20 %), 10 → +1 (10 %), 25 → +1.4, 50 → +2.3, 100 → +4.4, ≥ 1,000 → 4.37 %.
-SIMULATED campaigns (balanced buyer/skills, aggressive spending, no offline time; `docs/coredrop-bench.md`):
+SIMULATED campaigns (balanced buyer/skills, aggressive spending, no offline time, no abilities or Auto Merge — run on the v0.3.3
+economy before Overdrive merged; Overdrive does not change the Core reward formula; `docs/coredrop-bench.md`):
 
 | Lifetime Cores | #10 | #25 | #50 | #100 | #250 | vs none at #250 |
 |---|---:|---:|---:|---:|---:|---:|
@@ -212,8 +221,9 @@ SIMULATED campaigns (balanced buyer/skills, aggressive spending, no offline time
 
 ## 22. Save migration results
 
-Schema 8 → 9 (`MIGRATIONS[8]`): adds zeroed `meta.coreDrop`, leaves `pendingRebirth` absent. Unit tests: cash, run, Cores, lifetime
-Cores, history unchanged; no invented outcomes; idempotent; v0.1-era saves still migrate through to 9. Existing save tests updated only
+Schema 9 → 10 (`MIGRATIONS[9]`, after Overdrive's 8 → 9): adds zeroed `meta.coreDrop`, leaves `pendingRebirth` absent. Unit tests:
+cash, run, Cores, lifetime Cores, history unchanged; no invented outcomes; idempotent; a v0.3.3 (schema 8) save passes through both
+steps (Auto Merge defaults + Core Drop stats); v0.1-era saves still migrate through to 10. Existing save tests updated only
 where they pinned the version number. Export/import with a pending (committed) transaction restores it without a new outcome
 (unit + browser). Numeric safety: amounts sanitized with the existing `sanitizeAmount`; transaction amounts recomputed.
 
@@ -221,12 +231,12 @@ where they pinned the version number. Export/import with a pending (committed) t
 
 At 320×568, 360×640, 375×667, 390×844, 412×915, 430×932, 768×1024, 1280×800 and 844×390 landscape: whole board visible with the
 fixed 300:420 aspect, Drop / Skip / Continue on screen, Drop and Continue ≥ 44 px tall, no horizontal overflow, no page errors.
-Smallest board: 171 × 240 px (landscape 844×390, two-column layout); 320×568 gives ≈ 213 × 300 px. Safe-area insets are applied via
+Board size: 252 × 354 px at 320×568, 374 × 523 at 390×844, 267 × 374 in landscape 844×390 (two-column layout), 520 × 728 at 768×1024. Safe-area insets are applied via
 the existing CSS variables (not exercised by headless emulation). Drag does not scroll the page.
 
 ## 24. Automated test results
 
-`npm test`: 17 files, **394 tests passed** (369 existing + 25 Core Drop). Covered: reward table / rounding / extremes, board symmetry,
+`npm test` (after merging Overdrive): 18 files, **443 tests passed** (411 on main + 32 Core Drop, incl. 7 combined Overdrive tests). Covered: reward table / rounding / extremes, board symmetry,
 release clamp, slot boundaries, deterministic replay, containment and time limit (400 drops), distribution + every slot reachable
 (2,000 drops), independence from main machine, lock / commit / resolve / skip / settle, duplicates, reload at every step, interrupted
 persistence, export/import, sanitizing, no income while pending, offline before lock, lock hook, migration + idempotence.
@@ -241,6 +251,7 @@ persistence, export/import, sanitizing, no income while pending, offline before 
 Rebirth screen range, confirm dialog, lock, frozen machine, duplicate requests, keyboard + drag + clamp, no scroll, committed save
 before landing, Skip disabled after Drop, landing and summary, reload after landing / before drop / during drop / after settlement,
 Continue double-tap, statistics, skip flow, import of a committed drop, two tabs, 9 viewport layouts (one with reduced motion).
+After merging Overdrive the full Core Drop check (61) and Overdrive's own browser check `scripts/v040-check.ts` (38) both pass on the combined build.
 **Not tested on a physical iOS or Android device.**
 
 ## 27. Deviations from the requested design
@@ -250,7 +261,7 @@ Continue double-tap, statistics, skip flow, import of a committed drop, two tabs
   passive bonus and next chamber) plus a toast; the first Rebirth still shows a "Skill Tree unlocked" dialog.
 - Skill-tree purchases are also blocked while a Rebirth is pending (the spec listed machine purchases; blocking Core spending keeps
   the previewed loadout and the locked transaction consistent).
-- Version labelled 0.3.4 (Core Drop merges before Overdrive's 0.4.0); if Overdrive lands first this becomes 0.4.1 at rebase.
+- Version 0.4.1 / schema 10 because Overdrive (0.4.0 / schema 9) merged first.
 
 ## 28. Known issues and unverified assumptions
 

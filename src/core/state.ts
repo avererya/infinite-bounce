@@ -1,4 +1,4 @@
-import { CONFIG, PRESTIGE, UPGRADE_IDS, type UpgradeId } from './config';
+import { ABILITY_IDS, CONFIG, PRESTIGE, UPGRADE_IDS, type AbilityId, type UpgradeId } from './config';
 import { DEFAULT_CHAMBER } from '../physics/chambers';
 
 export interface BallData { id: number; tier: number }
@@ -22,9 +22,35 @@ export interface Stats {
   peakBalls: number;
   /** highest rolling (10 s average) income rate observed, $/s */
   peakRate: number;
+  // ----- v0.4.0 (start at 0 for existing saves; nothing historical is invented) -----
+  /** merges performed by Auto Merge (also counted in `merges`) */
+  autoMerges: number;
+  /** cash spent by Auto Merge */
+  autoMergeSpend: number;
+  /** activations per ability */
+  overdriveActivations: number;
+  gravitySurgeActivations: number;
+  criticalFrenzyActivations: number;
+  mergeMadnessActivations: number;
+  /** seconds any ability effect was running while the machine was running (overlaps counted once per ability) */
+  abilityActiveSeconds: number;
+  /** total live cash paid by hits while Overdrive was active (all of it, boosted) */
+  overdriveEarned: number;
+  /** of that, the part above the equivalent unboosted payout: Σ payout × (1 − 1/multiplier) */
+  overdriveBonus: number;
+  /** qualifying collisions that were critical because Critical Frenzy was active (all crits during Frenzy) */
+  frenzyCrits: number;
+  /** merges (manual or automatic) performed while Merge Madness was active */
+  madnessMerges: number;
+  /** Σ (price without the Merge Madness discount − price paid) */
+  madnessSaved: number;
 }
 
+export type BulkQty = 1 | 5 | 10 | 'max';
+
 export interface Settings {
+  /** v0.4.0 manual bulk purchase quantity (Machine and Upgrades screens share it) */
+  bulk: BulkQty;
   trails: boolean;
   floatingText: boolean;
   reducedEffects: boolean;
@@ -213,9 +239,48 @@ export interface GameState {
   meta: Meta;
   /** one-time UI flags; persist across Rebirths */
   flags: Flags;
+  /** v0.4.0 active-ability timers (persist across Rebirths and reloads; wall-clock ms timestamps) */
+  abilities: Record<AbilityId, AbilityTimer>;
+  /** v0.4.0 automation settings (persist across Rebirths and reloads) */
+  automation: Automation;
+  /** v0.4.0 latest wall-clock time (ms) the ability timers were evaluated at; detects backwards clock changes */
+  abilityClock: number;
   /** confirmed-but-unsettled Rebirth (Core Drop); absent when none (kept out of the JSON entirely) */
   pendingRebirth?: PendingRebirth;
 }
+
+/**
+ * Timer of one ability (v0.4.0). All times are wall-clock ms (Date.now()). Never activated: all zero.
+ * Active while now < activeUntil; on cooldown while activeUntil <= now < cooldownUntil; ready afterwards.
+ * `rank` / `value` / `duration` are the snapshot taken at activation (upgrading the node never changes a running effect).
+ */
+export interface AbilityTimer {
+  startedAt: number;
+  activeUntil: number;
+  cooldownUntil: number;
+  rank: number;
+  value: number;
+  /** seconds (snapshot) */
+  duration: number;
+}
+
+export interface AutoMergeSettings {
+  enabled: boolean;
+  /** automatic merges never leave fewer balls than this (1 … ball capacity) */
+  minBalls: number;
+  /** highest RESULTING tier an automatic merge may create; 0 = unlimited */
+  maxTier: number;
+  /** cash Auto Merge must leave untouched (absolute $) */
+  reserve: number;
+}
+
+export interface Automation { autoMerge: AutoMergeSettings }
+
+export function emptyAbilityTimer(): AbilityTimer { return { startedAt: 0, activeUntil: 0, cooldownUntil: 0, rank: 0, value: 0, duration: 0 }; }
+export function emptyAbilities(): Record<AbilityId, AbilityTimer> {
+  return Object.fromEntries(ABILITY_IDS.map((id) => [id, emptyAbilityTimer()])) as Record<AbilityId, AbilityTimer>;
+}
+export function defaultAutomation(): Automation { return { autoMerge: { enabled: false, minBalls: 1, maxTier: 0, reserve: 0 } }; }
 
 export interface Flags {
   /** the first-merge tip was shown and dismissed (or the player merged on their own) */
@@ -233,11 +298,13 @@ export function emptyStats(): Stats {
   return {
     cashEarned: 0, hits: 0, crits: 0, doubleHits: 0, ballsBought: 0, padsBought: 0, padUpgrades: 0,
     upgradesBought: 0, merges: 0, playSeconds: 0, highestTier: 1, biggestHit: 0, peakBalls: 0, peakRate: 0,
+    autoMerges: 0, autoMergeSpend: 0, overdriveActivations: 0, gravitySurgeActivations: 0, criticalFrenzyActivations: 0, mergeMadnessActivations: 0,
+    abilityActiveSeconds: 0, overdriveEarned: 0, overdriveBonus: 0, frenzyCrits: 0, madnessMerges: 0, madnessSaved: 0,
   };
 }
 
 export function defaultSettings(): Settings {
-  return { trails: true, floatingText: true, reducedEffects: false, showFps: false };
+  return { bulk: 1, trails: true, floatingText: true, reducedEffects: false, showFps: false };
 }
 
 export function newState(now = Date.now(), cash = 0): GameState {
@@ -265,6 +332,9 @@ export function newState(now = Date.now(), cash = 0): GameState {
     settings: defaultSettings(),
     meta,
     flags: defaultFlags(),
+    abilities: emptyAbilities(),
+    automation: defaultAutomation(),
+    abilityClock: now,
   };
 }
 

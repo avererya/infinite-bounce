@@ -1,5 +1,6 @@
 import { BOARD_VERSION, MIN_BONUS, bonusForSlot, clampRelease, simulateDrop, BONUS_LEVELS } from '../coredrop/board';
 import { addAmount, MAX_AMOUNT } from './numeric';
+import { endAbilitiesForRebirth } from './abilities';
 import { applyRebirth, canLockRebirth, currentThreshold, prestigeReward, type PrestigeResult } from './prestige';
 import type { CoreDropMode, GameState, PendingRebirth } from './state';
 
@@ -17,7 +18,7 @@ import type { CoreDropMode, GameState, PendingRebirth } from './state';
  * so reloading during the drop reproduces the same result.
  */
 
-/** Hooks run when a Rebirth is locked (v0.4 Overdrive registers "end abilities, start cooldowns, stop Auto Merge" here). */
+/** Extra hooks run when a Rebirth is locked (abilities are ended directly in lockRebirth; Auto Merge is stopped by Game.confirmRebirth). */
 export const rebirthLockHooks: Array<(s: GameState, now: number) => void> = [];
 
 /** bonus Cores for a base reward: ceil(base × percentage), computed on whole percentages so 100 × 7 % is exactly 7 */
@@ -70,6 +71,9 @@ export function lockRebirth(s: GameState, now: number, expectedPrestiges: number
   };
   s.pendingRebirth = tx;
   s.lastActive = now; // the completed machine stops here: no offline income is credited for the time Core Drop is open
+  // v0.4.0 Overdrive rule, applied when the reward is LOCKED: running abilities end now and start their full cooldown (cooldowns in
+  // progress keep their timestamps and elapse in real time during Core Drop). Settlement calls it again through applyRebirth: no-op.
+  endAbilitiesForRebirth(s, now);
   for (const h of rebirthLockHooks) h(s, now);
   return tx;
 }

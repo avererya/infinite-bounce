@@ -92,7 +92,7 @@ export class SkillTreeView {
     this.svg.classList.toggle('tree-locked', !unlocked);
     for (const n of SKILL_NODES) {
       const e = this.nodeEls.get(n.id)!;
-      const status: NodeStatus = n.id === ROOT_ID ? 'maxed' : nodeStatus(s.meta, n);
+      const status: NodeStatus = n.id === ROOT_ID || n.hub ? 'maxed' : nodeStatus(s.meta, n);
       const rank = rankOf(s.meta, n.id);
       const color = BRANCH_INFO[n.branch].color;
       e.g.setAttribute('class', `node st-${status}${rank > 0 && rank < n.maxRank ? ' partial' : ''}${this.selected === n.id ? ' selected' : ''}`);
@@ -104,9 +104,9 @@ export class SkillTreeView {
       e.icon.setAttribute('fill', status === 'maxed' ? '#08121a' : status === 'locked' || status === 'reserved' ? '#5b697d' : color);
       e.name.setAttribute('fill', status === 'locked' || status === 'reserved' ? '#6b7a8e' : '#dbe5f1');
       e.rank.setAttribute('fill', status === 'maxed' ? color : '#8a99ad');
-      e.rank.textContent = n.id === ROOT_ID ? '' : n.reserved ? 'future' : `${rank}/${n.maxRank}`;
+      e.rank.textContent = n.id === ROOT_ID || n.hub ? '' : n.reserved ? 'reserved' : `${rank}/${n.maxRank}`;
       // progress ring for partially / fully upgraded nodes
-      const frac = n.id === ROOT_ID || n.reserved ? 0 : rank / n.maxRank;
+      const frac = n.id === ROOT_ID || n.reserved || n.hub ? 0 : rank / n.maxRank;
       const circ = 2 * Math.PI * (R + 6);
       e.ring.setAttribute('stroke-dasharray', `${circ * frac} ${circ}`);
       e.ring.setAttribute('opacity', frac > 0 ? '1' : '0');
@@ -234,10 +234,10 @@ export class SkillTreeView {
     const atMax = rank >= n.maxRank;
     return {
       node: n, rank, atMax,
-      status: id === ROOT_ID ? ('maxed' as NodeStatus) : nodeStatus(s.meta, n),
+      status: id === ROOT_ID || n.hub ? ('maxed' as NodeStatus) : nodeStatus(s.meta, n),
       current: rank > 0 ? describeEffect(n, rank) : '—',
       next: atMax ? 'MAX' : describeEffect(n, rank + 1),
-      cost: atMax || n.reserved ? 0 : rankCost(n, rank),
+      cost: atMax || n.reserved || n.hub ? 0 : rankCost(n, rank),
       prereqNames: n.prereqs.map((p) => `${NODE_BY_ID[p].name}${n.prereqRanks > 1 ? ` rank ${n.prereqRanks}` : ''}`),
       costFmt: formatNumber,
     };

@@ -1,4 +1,4 @@
-import { PRESTIGE, MIN_PRICE } from './config';
+import { ABILITIES, CONFIG, PRESTIGE, MIN_PRICE, type AbilityId } from './config';
 import { addAmount, subtractAmount } from './numeric';
 import { ROOT_ID, SKILL_NODES, type SkillNodeDef } from './skillconfig';
 import type { GameState, Meta } from './state';
@@ -10,7 +10,7 @@ export const NODE_BY_ID: Record<string, SkillNodeDef> = Object.fromEntries(SKILL
 
 /** rank of a node; the root is always rank 1 once the tree is unlocked */
 export function rankOf(meta: Pick<Meta, 'skillRanks'>, id: string): number {
-  if (id === ROOT_ID) return 1;
+  if (id === ROOT_ID || NODE_BY_ID[id]?.hub) return 1;
   return meta.skillRanks[id] ?? 0;
 }
 
@@ -34,7 +34,7 @@ export function legacyCostOfRanks(node: SkillNodeDef, ranks: number): number {
 
 /** total Cores to buy every rank of a node */
 export function totalNodeCost(node: SkillNodeDef): number {
-  if (node.reserved) return 0;
+  if (node.reserved || node.hub) return 0;
   let t = 0;
   for (let r = 0; r < node.maxRank; r++) t += rankCost(node, r);
   return t;
@@ -52,7 +52,7 @@ export type NodeStatus = 'locked' | 'reserved' | 'maxed' | 'available' | 'unaffo
 
 export function nodeStatus(meta: Meta, node: SkillNodeDef): NodeStatus {
   if (node.reserved) return 'reserved';
-  if (node.id === ROOT_ID) return 'maxed';
+  if (node.id === ROOT_ID || node.hub) return 'maxed';
   if (!prereqsMet(meta, node)) return 'locked';
   const r = rankOf(meta, node.id);
   if (r >= node.maxRank) return 'maxed';
@@ -67,7 +67,7 @@ export type BuyResult =
 export function buySkill(s: GameState, id: string, expectedRank?: number): BuyResult {
   const node = NODE_BY_ID[id];
   const m = s.meta;
-  if (!node || id === ROOT_ID) return { ok: false, reason: 'unknown' };
+  if (!node || id === ROOT_ID || node.hub) return { ok: false, reason: 'unknown' };
   if (!treeUnlocked(m)) return { ok: false, reason: 'locked-tree' };
   if (node.reserved) return { ok: false, reason: 'reserved' };
   if (!prereqsMet(m, node)) return { ok: false, reason: 'prereq' };
@@ -196,7 +196,7 @@ export interface PurchasePreview {
 /** everything the confirmation dialog shows; pure and recomputed at confirmation time */
 export function previewPurchase(s: Pick<GameState, 'meta'>, id: string): PurchasePreview | null {
   const node = NODE_BY_ID[id];
-  if (!node || id === ROOT_ID) return null;
+  if (!node || id === ROOT_ID || node.hub) return null;
   const m = s.meta;
   const rank = rankOf(m, id);
   const cost = rank >= node.maxRank ? 0 : rankCost(node, rank);
@@ -226,6 +226,21 @@ export function describeEffect(node: SkillNodeDef, rank: number): string {
     case 'hours': return `+${v} h`;
     case 'tier': return `+${v} tier${v === 1 ? '' : 's'}`;
     case 'level': return `+${v} level${v === 1 ? '' : 's'}`;
+    case 'interval': return rank <= 0 ? '—' : `1 merge / ${trim(CONFIG.autoMerge.intervals[Math.min(rank, CONFIG.autoMerge.intervals.length) - 1])} s`;
+    case 'ability': return node.ability ? describeAbilityRank(node.ability, rank) : '—';
     default: return node.effect === 'none' ? '—' : `+${v}`;
+  }
+}
+
+/** "×3 income · 30 s" etc. for an ability rank (0 = locked) */
+export function describeAbilityRank(id: AbilityId, rank: number): string {
+  if (rank <= 0) return '—';
+  const d = ABILITIES[id], i = Math.min(rank, d.values.length) - 1;
+  const v = d.values[i], t = d.durations[i];
+  switch (id) {
+    case 'overdrive': return `×${v} income · ${t} s`;
+    case 'gravitySurge': return `+${Math.round(v * 100)}% gravity · ${t} s`;
+    case 'criticalFrenzy': return `100% crits · ${t} s`;
+    case 'mergeMadness': return `−${Math.round(v * 100)}% merges · ${t} s`;
   }
 }

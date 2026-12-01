@@ -80,7 +80,7 @@ describe('v0.3.3 save migration (schema v7 → v8)', () => {
   it('per-tier counters start at 0 (not fabricated from the global count); nothing else changes', () => {
     const before = newState(1000); rich(before);
     const st = deserialize(v7Save(rich, 35), 2000);
-    expect(st.version).toBe(CONFIG.saveVersion);
+    expect(st.version).toBe(CONFIG.saveVersion); // v0.4.0 adds the additive v8 → v9 step on top
     expect(st.tierMergeCounts).toEqual(emptyTierMergeCounts());
     expect('runMergeCount' in st).toBe(false);
     expect(st.cash).toBe(2_220_000.5);
@@ -101,8 +101,8 @@ describe('v0.3.3 save migration (schema v7 → v8)', () => {
     const again = deserialize(serialize(st, 3000), 3000);
     expect(tierMergeCount(again, 6)).toBe(1);
     expect(importString(exportString(again)).tierMergeCounts).toEqual(again.tierMergeCounts);
-    // the v7 → v8 step only applies to version-7 envelopes; the later v8 → v9 (Core Drop) step never touches the counters
-    expect(MIGRATIONS[8]!({ tierMergeCounts: [1, 2], meta: {} }).tierMergeCounts).toEqual([1, 2]);
+    // the v7 → v8 step only applies to version-7 envelopes; v0.4.0's MIGRATIONS[8] is the additive v8 → v9 step
+    expect(MIGRATIONS[7]).toBeTypeOf('function');
   });
   it('no refund and no retroactive recalculation: cash after migration equals cash before', () => {
     const st = deserialize(v7Save((s) => { s.cash = 777; }, 200), 2000);

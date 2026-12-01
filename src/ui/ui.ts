@@ -1,10 +1,12 @@
 import {
-  bulkUpgradeQuote, lowestPadSlot, mergeablePairs, nextBallCost, nextMergeCost, nextPadCost, nextUpgradeCost, padsFull, planMerge, upgradeAtMax,
-  type MergePlan,
+  autoMergeInterval, autoMergeRank, mergeablePairs, nextMergeCost, nextPadCost, padsFull, planAutoMerge, planMerge, upgradeAtMax,
+  type AutoMergeWait, type BulkKind, type BulkPlan, type MergePlan,
 } from '../core/actions';
-import { CONFIG, UPGRADE_IDS, tierDef, tierValue, type UpgradeId } from '../core/config';
-import { ballCapacity, mergeCountGrowth, padMultiplier, priceMerge, pricePadUpgrade, tierMergeCount, upgradeEffectValue } from '../core/economy';
-import { formatDuration, formatMoney, formatNumber } from '../core/format';
+import { ABILITIES, CONFIG, UPGRADE_IDS, tierDef, tierValue, type AbilityId, type UpgradeId } from '../core/config';
+import { ballCapacity, mergeCountGrowth, mergePriceWith, padMultiplier, priceMerge, pricePadUpgrade, tierMergeCount, upgradeEffectValue } from '../core/economy';
+import { formatDuration, formatMoney, formatNumber, parseAmount } from '../core/format';
+import { abilityStatus } from '../core/abilities';
+import type { BulkQty } from '../core/state';
 import type { OfflineReport } from '../core/offline';
 import { representativeRate } from '../core/rate';
 import { SaveError } from '../core/save';
@@ -18,7 +20,7 @@ import { CoreDropView } from './coredrop';
 import type { CoreDropStats, PendingRebirth, PrestigeRecord } from '../core/state';
 import { SkillTreeView } from './skilltree';
 import { BRANCH_INFO } from '../core/skillconfig';
-import { NODE_BY_ID, coreIncomeMultiplier, previewPurchase, rankCost, rankOf, skillEffects, treeUnlocked, totalRanksPurchased } from '../core/skills';
+import { NODE_BY_ID, coreIncomeMultiplier, describeAbilityRank, previewPurchase, rankCost, rankOf, skillEffects, treeUnlocked, totalRanksPurchased } from '../core/skills';
 import { prestigeEligible, type PrestigeResult } from '../core/prestige';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -29,9 +31,11 @@ type Screen = 'machine' | 'upgrades' | 'tree' | 'rebirth' | 'stats' | 'settings'
 
 export class UI {
   private screen: Screen = 'machine';
-  private bulk: number | 'max' = 1;
   private upgradeEls = new Map<UpgradeId, { lv: HTMLElement; fx: HTMLElement; btn: HTMLButtonElement }>();
-  private sheetKind: 'pad' | 'node' | 'more' | null = null;
+  private upgradePlans = new Map<UpgradeId, BulkPlan>();
+  /** v0.4.0: the bulk plans the Machine buttons currently display (a tap executes exactly these) */
+  private shownPlans: Partial<Record<BulkKind, BulkPlan>> = {};
+  private sheetKind: 'pad' | 'node' | 'more' | 'auto' | null = null;
   private tree!: SkillTreeView;
   private rebirthView!: RebirthView;
   private coreDropView!: CoreDropView;
@@ -60,10 +64,10 @@ export class UI {
     document.querySelectorAll<HTMLButtonElement>('#nav button').forEach((b) => {
       b.addEventListener('click', () => (b.dataset.screen === 'more' ? this.openMore() : this.show(b.dataset.screen as Screen)));
     });
-    document.querySelectorAll<HTMLButtonElement>('#bulk-seg button').forEach((b) => {
+    // v0.4.0: one shared quantity (×1 / ×5 / ×10 / MAX) for the Machine and Upgrades selectors; persisted in settings
+    document.querySelectorAll<HTMLButtonElement>('.bulk-seg button').forEach((b) => {
       b.addEventListener('click', () => {
-        this.bulk = b.dataset.q === 'max' ? 'max' : Number(b.dataset.q);
-        document.querySelectorAll('#bulk-seg button').forEach((x) => x.classList.toggle('on', x === b));
+        this.game.setBulk((b.dataset.q === 'max' ? 'max' : Number(b.dataset.q)) as BulkQty);
         this.refresh();
       });
     });
@@ -80,9 +84,13 @@ export class UI {
   }
 
   private bindActions() {
-    $('btn-ball').addEventListener('click', () => this.game.buyBall());
-    $('btn-pad').addEventListener('click', () => this.game.buyPad());
-    $('btn-uppad').addEventListener('click', () => this.game.upgradePad());
+    // each button executes exactly the plan it displayed (revalidated in the core; a stale plan buys nothing and the button refreshes)
+    const buy = (k: BulkKind) => { if (this.game.purchase(k, this.shownPlans[k]) === 0) this.refreshActions(); };
+    $('btn-ball').addEventListener('click', () => buy('ball'));
+    $('btn-pad').addEventListener('click', () => buy('pad'));
+    $('btn-uppad').addEventListener('click', () => buy('padUp'));
+    document.querySelectorAll<HTMLButtonElement>('#abil-row .abil').forEach((b) => b.addEventListener('click', () => this.tapAbility(b.dataset.ab as AbilityId)));
+    $('auto-pill').addEventListener('click', () => this.openAutoMerge());
     $('btn-merge').addEventListener('click', () => { if (!this.game.mergeBest(this.shownMerge ?? undefined)) this.refreshMerge(); });
     $('sheet').addEventListener('click', (e) => { if (e.target === $('sheet')) this.closeSheet(); });
   }
@@ -194,7 +202,7 @@ export class UI {
       card.innerHTML = `<div class="info"><div class="nm">${u.name} <span class="lv"></span></div><div class="ds">${u.desc}</div><div class="fx"></div></div><button class="buy"></button>`;
       list.appendChild(card);
       const btn = card.querySelector('button') as HTMLButtonElement;
-      btn.addEventListener('click', () => this.game.buyUpgrade(id, this.bulk));
+      btn.addEventListener('click', () => { const pl = this.upgradePlans.get(id); if (!pl || this.game.purchase('upgrade', pl, id) === 0) this.refreshUpgrades(); });
       this.upgradeEls.set(id, { lv: card.querySelector('.lv')!, fx: card.querySelector('.fx')!, btn });
     }
   }
@@ -225,13 +233,14 @@ export class UI {
         els.btn.disabled = true; els.btn.innerHTML = 'MAX';
         continue;
       }
-      const q = bulkUpgradeQuote(s, id, this.bulk === 'max' ? 1 : this.bulk);
-      const label = this.bulk === 'max' ? bulkUpgradeQuote(s, id, 'max') : q;
-      const shown = this.bulk === 'max' && label.levels === 0 ? { levels: 1, cost: nextUpgradeCost(s, id) } : label;
-      const nextLvl = lvl + shown.levels;
+      const plan = this.game.planPurchase('upgrade', id);
+      this.upgradePlans.set(id, plan);
+      const ok = plan.count > 0;
+      const nextLvl = lvl + Math.max(1, plan.count);
       els.fx.innerHTML = `Now <b>${this.fmtEffect(id, upgradeEffectValue(id, lvl, s))}</b> → Next <b>${this.fmtEffect(id, upgradeEffectValue(id, nextLvl, s))}</b>${this.permNote(id)}`;
-      els.btn.disabled = s.cash < shown.cost;
-      els.btn.innerHTML = `${formatMoney(shown.cost)}<small>+${shown.levels} level${shown.levels === 1 ? '' : 's'}</small>`;
+      els.btn.disabled = !ok;
+      els.btn.innerHTML = ok ? `${formatMoney(plan.cost)}<small>+${plan.count} level${plan.count === 1 ? '' : 's'}</small>` : `${formatMoney(plan.unit)}<small>next level</small>`;
+      els.btn.setAttribute('aria-label', ok ? `Buy ${plan.count} ${CONFIG.upgrades[id].name} level${plan.count === 1 ? '' : 's'} for ${formatMoney(plan.cost)}` : `${CONFIG.upgrades[id].name}: next level costs ${formatMoney(plan.unit)}`);
     }
   }
 
@@ -241,7 +250,23 @@ export class UI {
     return row('Cash earned', formatMoney(st.cashEarned)) + row('Pad hits', formatNumber(st.hits)) + row('Critical hits', formatNumber(st.crits)) + row('Double Hits', formatNumber(st.doubleHits)) +
       row('Biggest hit', formatMoney(st.biggestHit)) + row('Balls purchased', formatNumber(st.ballsBought)) + row('Pads purchased', formatNumber(st.padsBought)) +
       row('Pad upgrades', formatNumber(st.padUpgrades)) + row('Upgrades bought', formatNumber(st.upgradesBought)) + row('Merges', formatNumber(st.merges)) +
-      row('Highest tier', tierDef(st.highestTier).name) + row('Time played', formatDuration(st.playSeconds));
+      row('Highest tier', tierDef(st.highestTier).name) + row('Time played', formatDuration(st.playSeconds)) + this.v040Rows(st);
+  }
+
+  /** v0.4.0 statistics, shown only once they are non-zero so the screen stays short for players without the new upgrades */
+  private v040Rows(st: Stats): string {
+    const row = (k: string, v: string) => `<div class="row"><span>${k}</span><b>${v}</b></div>`;
+    let h = '';
+    if (st.autoMerges > 0) h += row('Automatic merges', formatNumber(st.autoMerges)) + row('Auto Merge spending', formatMoney(st.autoMergeSpend));
+    const acts = st.overdriveActivations + st.gravitySurgeActivations + st.criticalFrenzyActivations + st.mergeMadnessActivations;
+    if (acts > 0) {
+      h += row('Ability activations (⚡ / ⤓ / ✦ / ⊛)', `${formatNumber(st.overdriveActivations)} / ${formatNumber(st.gravitySurgeActivations)} / ${formatNumber(st.criticalFrenzyActivations)} / ${formatNumber(st.mergeMadnessActivations)}`)
+        + row('Ability active time', formatDuration(st.abilityActiveSeconds));
+      if (st.overdriveEarned > 0) h += row('Earned during Overdrive', formatMoney(st.overdriveEarned)) + row('… of which Overdrive bonus', formatMoney(st.overdriveBonus));
+      if (st.frenzyCrits > 0) h += row('Critical hits during Frenzy', formatNumber(st.frenzyCrits));
+      if (st.madnessMerges > 0) h += row('Merges during Merge Madness', formatNumber(st.madnessMerges)) + row('Saved by Merge Madness', formatMoney(st.madnessSaved));
+    }
+    return h;
   }
 
   private refreshStats() {
@@ -409,16 +434,18 @@ export class UI {
     const n = d.node, m = this.game.state.meta;
     const color = BRANCH_INFO[n.branch].color;
     const unlocked = treeUnlocked(m);
-    const tag = n.reserved ? '<span class="tag">FUTURE</span>' : n.timing === 'nextRun' ? '<span class="tag next">NEXT RUN</span>' : n.id === 'rebirth' ? '' : '<span class="tag">INSTANT</span>';
+    const tag = n.reserved ? '<span class="tag">RESERVED</span>' : n.timing === 'nextRun' ? '<span class="tag next">NEXT RUN</span>' : n.id === 'rebirth' || n.hub ? '' : '<span class="tag">INSTANT</span>';
     let body: string;
     if (n.id === 'rebirth') {
       body = `<p class="ds">${n.desc}</p>`;
+    } else if (n.hub) {
+      body = `<p class="ds">${n.desc}</p><p class="ds">${BRANCH_INFO[n.branch].blurb} Abilities are activated from the Machine screen. They never boost offline earnings and are never activated automatically.</p>`;
     } else if (n.reserved) {
       body = `<p class="ds">${n.desc} This slot is reserved and can't be purchased yet.</p>`;
     } else {
       const reqs = n.prereqs.map((p) => ({ name: SKILL_NAME(p), ok: unlocked && SKILL_RANK(m, p) >= n.prereqRanks }));
       let remaining = 0; for (let r = d.rank; r < n.maxRank; r++) remaining += rankCost(n, r);
-      const nextTxt = n.timing === 'nextRun' ? 'Applies when you start your next run after a Rebirth — not to the current machine.' : 'Applies immediately.';
+      const nextTxt = n.timing === 'nextRun' ? 'Applies when you start your next run after a Rebirth — not to the current machine.' : n.ability ? 'Applies to your next activation. An effect that is already running keeps the strength and duration it was activated with.' : 'Applies immediately.';
       body = `<p class="ds">${n.desc}</p>
         <div class="kv"><span>Rank</span><span>${d.rank} / ${n.maxRank}</span>
         <span>Current effect</span><span>${d.current}</span>
@@ -426,14 +453,17 @@ export class UI {
         <span>Next rank price</span><span>${d.atMax ? '—' : formatNumber(d.cost) + ' Core' + (d.cost === 1 ? '' : 's')}</span>
         <span>Remaining to max</span><span>${d.atMax ? '—' : formatNumber(remaining) + ' Cores'}</span>
         <span>Requires</span><span>${reqs.map((r) => `<span style="color:${r.ok ? 'var(--good)' : 'var(--bad)'}">${r.name} ${r.ok ? '✓' : '✗'}</span>`).join(', ')}</span>
+        ${this.nodeExtraRows(n.id, d.rank)}
         <span>Your Cores</span><span>${formatNumber(m.cores)}</span></div>
         <div class="ds">${nextTxt}</div>
         <button class="buy" id="node-buy" style="width:100%;margin-top:8px" ${d.status === 'available' && unlocked ? '' : 'disabled'}>${d.atMax ? 'MAXED' : !unlocked ? 'Unlocks after first Rebirth' : d.status === 'locked' ? 'Locked' : d.status === 'unaffordable' ? `Need ${formatNumber(d.cost)} Core${d.cost === 1 ? '' : 's'}` : `Buy rank ${d.rank + 1}<small>${formatNumber(d.cost)} Core${d.cost === 1 ? '' : 's'}</small>`}</button>
+        ${n.id === 'idle_automerge' && d.rank > 0 ? '<button class="btn" id="node-config" style="width:100%;margin-top:6px">Auto Merge settings…</button>' : ''}
         <p class="warn">Permanent: purchases cannot be refunded or respecced.</p>`;
     }
     const html = `<h3><span style="color:${color}">${n.icon}</span> ${n.name} ${tag}</h3>${body}`;
     if (fresh || $('sheet-body').dataset.node !== id) { this.openSheet(html + '', true); $('sheet-body').dataset.node = id; }
     else $('sheet-body').innerHTML = html;
+    $('node-config')?.addEventListener('click', () => { this.show('machine'); this.openAutoMerge(); });
     $('node-buy')?.addEventListener('click', () => {
       const pv = previewPurchase(this.game.state, id);
       if (pv && pv.canBuy && pv.needsConfirm) { this.confirmCorePurchase(id, pv.rank); return; }
@@ -442,6 +472,24 @@ export class UI {
       else this.toast(`${n.name} rank ${r.rank}`);
       this.refreshTree();
     });
+  }
+
+  /** v0.4.0 inspector rows for ability and Auto Merge nodes (active duration, cooldown, live state) */
+  private nodeExtraRows(id: string, rank: number): string {
+    const n = NODE_BY_ID[id];
+    if (n.ability) {
+      const def = ABILITIES[n.ability];
+      const st = abilityStatus(this.game.state, n.ability, Date.now());
+      const live = st.phase === 'active' ? `active (${Math.ceil(st.remaining)} s left, rank ${this.game.state.abilities[n.ability].rank} snapshot)` : st.phase === 'cooldown' ? `recharging (${Math.ceil(st.remaining)} s)` : st.phase === 'ready' ? 'ready' : 'locked';
+      return `<span>Active duration</span><span>${rank > 0 ? def.durations[rank - 1] + ' s' : '—'}${rank < n.maxRank ? ` → ${def.durations[rank]} s` : ''}</span>
+        <span>Cooldown</span><span>${def.cooldown} s after the effect ends</span>
+        <span>Now</span><span>${live}</span>`;
+    }
+    if (id === 'idle_automerge') {
+      const iv = CONFIG.autoMerge.intervals;
+      return `<span>Interval</span><span>${rank > 0 ? this.fmtIv(iv[rank - 1]) : '—'}${rank < iv.length ? ` → ${this.fmtIv(iv[rank])}` : ''}</span>`;
+    }
+    return '';
   }
 
   /** Confirmation for permanent purchases costing more than 10 % of the available Cores. Revalidated on confirm. */
@@ -567,13 +615,149 @@ export class UI {
 
   private refreshActions() {
     const s = this.game.state;
+    const q = s.settings.bulk;
+    document.querySelectorAll<HTMLButtonElement>('.bulk-seg button').forEach((b) => b.classList.toggle('on', (b.dataset.q === 'max' ? 'max' : Number(b.dataset.q)) === q));
     const full = s.balls.length >= ballCapacity(s);
-    this.setAct('btn-ball', full ? 'FULL' : formatMoney(nextBallCost(s)), !full && s.cash >= nextBallCost(s), true);
-    this.setAct('btn-pad', padsFull(s) ? 'ALL' : formatMoney(nextPadCost(s)), !padsFull(s) && s.cash >= nextPadCost(s), true);
-    const low = lowestPadSlot(s);
-    const upCost = pricePadUpgrade(s, s.padLevels[low]);
-    this.setAct('btn-uppad', `${formatMoney(upCost)}`, s.cash >= upCost, true);
+    const act = (id: string, kind: BulkKind, one: string, many: (n: number) => string, maxed: string | null) => {
+      const plan = this.game.planPurchase(kind);
+      this.shownPlans[kind] = plan;
+      const t = $(id).querySelector('.act-t') as HTMLElement;
+      if (maxed !== null) { t.textContent = one; this.setAct(id, maxed, false, true); $(id).setAttribute('aria-label', `${one}: ${maxed}`); return; }
+      const ok = plan.count > 0;
+      t.textContent = ok && plan.count > 1 ? many(plan.count) : one;
+      this.setAct(id, formatMoney(ok ? plan.cost : plan.unit), ok, true);
+      $(id).setAttribute('aria-label', ok ? `${plan.count > 1 ? many(plan.count) : one} for ${formatMoney(plan.cost)}` : `${one}: next costs ${formatMoney(plan.unit)}`);
+    };
+    act('btn-ball', 'ball', 'Add Ball', (n) => `Add ${n} Balls`, full ? 'FULL' : null);
+    act('btn-pad', 'pad', 'Add Pad', (n) => `Add ${n} Pads`, padsFull(s) ? 'ALL' : null);
+    act('btn-uppad', 'padUp', 'Upgrade Pad', (n) => `Upgrade ×${n}`, null);
     this.refreshMerge();
+    this.refreshAbilities();
+    this.refreshAutoPill();
+  }
+
+  // ---------- v0.4.0 abilities ----------
+  private tapAbility(id: AbilityId) {
+    const st = abilityStatus(this.game.state, id, Date.now());
+    if (st.phase === 'locked') { this.show('tree'); requestAnimationFrame(() => { this.tree.select(ABILITIES[id].node); this.openNode(ABILITIES[id].node); }); return; }
+    if (st.phase !== 'ready') { this.toast(st.phase === 'active' ? `${ABILITIES[id].name} is already active` : `${ABILITIES[id].name} recharging: ${this.clock(st.remaining)}`); return; }
+    const r = this.game.activateAbility(id);
+    if (r.ok) this.toast(`${ABILITIES[id].name}: ${describeAbilityRank(id, st.rank)}`);
+    this.refreshAbilities();
+  }
+
+  private clock(sec: number): string {
+    const t = Math.max(0, Math.ceil(sec));
+    return t >= 60 ? `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}` : `${t}s`;
+  }
+
+  private refreshAbilities() {
+    const s = this.game.state, now = Date.now();
+    let od = 0;
+    document.querySelectorAll<HTMLButtonElement>('#abil-row .abil').forEach((b) => {
+      const id = b.dataset.ab as AbilityId, d = ABILITIES[id];
+      const st = abilityStatus(s, id, now);
+      const phase = this.game.rebirthPending && st.phase === 'ready' ? 'cooldown' : st.phase;
+      b.style.setProperty('--c', d.color);
+      b.className = `abil ${phase}`;
+      const t = b.querySelector('.abil-t') as HTMLElement;
+      const label = phase === 'locked' ? '' : phase === 'ready' ? 'GO' : this.clock(st.remaining);
+      if (t.textContent !== label) t.textContent = label;
+      const stateTxt = phase === 'locked' ? 'locked, opens the skill tree' : phase === 'ready' ? `ready: ${describeAbilityRank(id, st.rank)}` : phase === 'active' ? `active, ${Math.ceil(st.remaining)} seconds left` : `recharging, ${Math.ceil(st.remaining)} seconds left`;
+      b.setAttribute('aria-label', `${d.name}: ${stateTxt}`);
+      b.title = `${d.name} — ${stateTxt}`;
+      let fill = b.querySelector('.abil-fill') as HTMLElement | null;
+      if (phase === 'active' && st.duration > 0) {
+        if (!fill) { fill = document.createElement('span'); fill.className = 'abil-fill'; b.appendChild(fill); }
+        fill.style.width = `${Math.max(0, Math.min(100, (st.remaining / st.duration) * 100))}%`;
+      } else fill?.remove();
+      if (id === 'overdrive' && phase === 'active') od = st.value;
+    });
+    const badge = $('od-badge');
+    badge.classList.toggle('hidden', od <= 1);
+    if (od > 1) badge.textContent = `⚡ ×${od} income`;
+  }
+
+  // ---------- v0.4.0 Auto Merge ----------
+  private static WAIT_TEXT: Record<AutoMergeWait | 'next', string> = {
+    locked: 'Locked', disabled: 'Disabled', 'min-balls': 'Minimum ball count reached', 'no-pairs': 'No matching pairs',
+    'max-tier': 'Maximum tier restriction', cash: 'Insufficient cash', reserve: 'Cash reserve restriction', next: 'Waiting for next interval',
+  };
+
+  private refreshAutoPill() {
+    const s = this.game.state, pill = $('auto-pill');
+    const r = autoMergeRank(s);
+    pill.classList.toggle('hidden', r <= 0);
+    if (r <= 0) return;
+    const set = s.automation.autoMerge;
+    const p = planAutoMerge(s, Date.now());
+    const reason = p.kind === 'ready' ? 'next' : p.reason;
+    const txt = !set.enabled ? 'AUTO OFF' : reason === 'next' ? `AUTO ${this.fmtIv(autoMergeInterval(s))}` : `AUTO · ${UI.WAIT_SHORT[reason]}`;
+    if (pill.textContent !== txt) pill.textContent = txt;
+    pill.className = `auto-pill${set.enabled ? (reason === 'next' ? ' on' : ' wait') : ''}`;
+    pill.setAttribute('aria-label', `Auto Merge ${set.enabled ? 'on' : 'off'}: ${UI.WAIT_TEXT[reason]}. Open settings.`);
+    if (this.sheetKind === 'auto') this.refreshAutoStatus();
+  }
+  private static WAIT_SHORT: Record<AutoMergeWait | 'next', string> = {
+    locked: 'locked', disabled: 'off', 'min-balls': 'min balls', 'no-pairs': 'no pairs', 'max-tier': 'max tier', cash: 'need cash', reserve: 'reserve', next: '',
+  };
+  private fmtIv(sec: number): string { return `${sec < 1 ? sec.toFixed(sec < 0.25 ? 1 : 2).replace(/0+$/, '') : sec}s`; }
+
+  private openAutoMerge() {
+    const s = this.game.state;
+    if (autoMergeRank(s) <= 0) { this.show('tree'); requestAnimationFrame(() => { this.tree.select('idle_automerge'); this.openNode('idle_automerge'); }); return; }
+    this.sheetKind = 'auto';
+    const set = s.automation.autoMerge, cap = ballCapacity(s);
+    const tiers = ['<option value="0">Unlimited</option>'];
+    for (let t = 2; t <= CONFIG.tiers.maxTier; t++) tiers.push(`<option value="${t}" ${set.maxTier === t ? 'selected' : ''}>T${t} ${tierDef(t).name}</option>`);
+    this.openSheet(`<h3><span style="color:#c277ff">⇉</span> Auto Merge</h3>
+      <div class="am-status" id="am-status"></div>
+      <label class="toggle"><span>Auto Merge enabled</span><input type="checkbox" id="am-on" ${set.enabled ? 'checked' : ''}></label>
+      <div class="am-row"><label for="am-min">Minimum ball count<br><span class="hint">Never merges below this (1–${cap})</span></label><input type="number" id="am-min" min="1" max="${cap}" step="1" value="${Math.min(cap, set.minBalls)}" inputmode="numeric"></div>
+      <div class="am-row"><label for="am-tier">Maximum resulting tier<br><span class="hint">Higher merges stay manual</span></label><select id="am-tier">${tiers.join('')}</select></div>
+      <div class="am-row"><label for="am-res">Minimum cash reserve<br><span class="hint">e.g. 750K, 5M, 2.5B, 1e12</span></label><input type="text" id="am-res" value="${set.reserve > 0 ? formatNumber(set.reserve) : '0'}" autocomplete="off" spellcheck="false"></div>
+      <div class="am-row"><span class="hint" id="am-res-preview"></span><button class="btn small" id="am-res-apply">Apply reserve</button></div>
+      <div class="am-err" id="am-err"></div>
+      <p class="note" style="text-align:left;padding:4px 0">Manual merges and purchases ignore these restrictions. Auto Merge runs only while the machine is running: never offline, and missed intervals are not replayed.</p>
+      <div class="btns"><button class="btn" id="sheet-close" style="flex:1">Close</button></div>`);
+    const root = $('sheet-body');
+    const on = root.querySelector('#am-on') as HTMLInputElement, min = root.querySelector('#am-min') as HTMLInputElement;
+    const tier = root.querySelector('#am-tier') as HTMLSelectElement, res = root.querySelector('#am-res') as HTMLInputElement;
+    const err = root.querySelector('#am-err') as HTMLElement, prev = root.querySelector('#am-res-preview') as HTMLElement;
+    on.addEventListener('change', () => { this.game.setAutoMerge({ enabled: on.checked }); this.refreshAutoStatus(); });
+    min.addEventListener('change', () => {
+      const v = Math.floor(Number(min.value));
+      if (!Number.isFinite(v) || v < 1 || v > ballCapacity(this.game.state)) { err.textContent = `Minimum ball count must be a whole number from 1 to ${ballCapacity(this.game.state)}.`; min.value = String(this.game.state.automation.autoMerge.minBalls); return; }
+      err.textContent = ''; min.value = String(v); this.game.setAutoMerge({ minBalls: v }); this.refreshAutoStatus();
+    });
+    tier.addEventListener('change', () => { this.game.setAutoMerge({ maxTier: Number(tier.value) || 0 }); this.refreshAutoStatus(); });
+    const preview = () => {
+      const v = parseAmount(res.value);
+      prev.textContent = v === null ? 'Invalid amount' : `Keeps ${formatMoney(v)} untouched`;
+      prev.style.color = v === null ? 'var(--bad)' : '';
+      (root.querySelector('#am-res-apply') as HTMLButtonElement).disabled = v === null || v === this.game.state.automation.autoMerge.reserve;
+      return v;
+    };
+    res.addEventListener('input', preview);
+    root.querySelector('#am-res-apply')!.addEventListener('click', () => {
+      const v = preview();
+      if (v === null) { err.textContent = 'Enter a non-negative amount such as 750K, 5M, 2.5B or 1e12.'; return; }
+      err.textContent = ''; this.game.setAutoMerge({ reserve: v }); this.toast(`Auto Merge reserve: ${formatMoney(v)}`); preview(); this.refreshAutoStatus();
+    });
+    preview();
+    root.querySelector('#sheet-close')!.addEventListener('click', () => this.closeSheet());
+    this.refreshAutoStatus();
+  }
+
+  private refreshAutoStatus() {
+    const el = document.getElementById('am-status');
+    if (!el) return;
+    const s = this.game.state, set = s.automation.autoMerge;
+    const p = planAutoMerge(s, Date.now());
+    const reason = p.kind === 'ready' ? 'next' : p.reason;
+    const spendable = Math.max(0, s.cash - set.reserve);
+    const html = `<b>${set.enabled ? 'ACTIVE' : 'OFF'}</b> · rank ${autoMergeRank(s)} · one merge every ${this.fmtIv(autoMergeInterval(s))}<br>Status: ${UI.WAIT_TEXT[reason]}${p.kind === 'ready' ? ` (next: T${p.tier}→T${p.tier + 1} for ${formatMoney(p.cost)})` : p.cost !== undefined ? ` (cheapest allowed: T${p.tier}→T${p.tier! + 1} for ${formatMoney(p.cost)})` : ''}<br>May spend: ${formatMoney(spendable)} of ${formatMoney(s.cash)} · Auto merges this run: ${formatNumber(s.run.autoMerges)}`;
+    if (el.innerHTML !== html) el.innerHTML = html;
   }
 
   /** current-run merge count and next price for every tier merged or mergeable this run (explains why prices differ by tier) */
@@ -602,7 +786,8 @@ export class UI {
 
   private refreshMerge() {
     const s = this.game.state;
-    const plan = planMerge(s);
+    const now = Date.now();
+    const plan = planMerge(s, now);
     this.shownMerge = plan;
     const b = $<HTMLButtonElement>('btn-merge');
     b.disabled = plan.kind !== 'ready';
@@ -633,6 +818,12 @@ export class UI {
     b.setAttribute('aria-label', `Merge ${from.name} + ${from.name} into ${to.name} for ${formatMoney(plan.cost)}`);
     b.style.setProperty('--tier', to.glow);
     this.setAct('btn-merge', formatMoney(plan.cost), plan.kind === 'ready', true);
+    // Merge Madness: show the undiscounted price struck through next to the discounted one (compact: the sub-label only)
+    const full = mergePriceWith(s, plan.tier, 0);
+    if (full > plan.cost) {
+      $('btn-merge-s').innerHTML = `<span class="price-was">${formatMoney(full)}</span>${formatMoney(plan.cost)}`;
+      b.setAttribute('aria-label', `Merge ${from.name} + ${from.name} into ${to.name} for ${formatMoney(plan.cost)}, Merge Madness discount from ${formatMoney(full)}`);
+    }
   }
 
   /** full refresh after state changes */
