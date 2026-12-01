@@ -26,8 +26,8 @@
 ### Saves (schema 8 → 9)
 * Additive: `abilities` (all locked/ready), `automation.autoMerge` (off), `abilityClock`, `settings.bulk` (×1). Nothing existing changes.
 
-### Ball price growth (investigated, NOT changed)
-* 25 / 22.5 / 20 / 17.5 / 15 % were simulated; the recommendation is in `docs/REPORT-v0.4.0.md`. The game still ships 25 %.
+### Ball price growth: 25 % → 20 % (approved)
+* Ball price is now `ceil(10 × 1.20^paidPurchasesThisRun)` (`CONFIG.balls.costGrowth`). 25 / 22.5 / 20 / 17.5 / 15 % were simulated first; 20 % was the recommendation and Ryan approved it after the main v0.4.0 release (`docs/REPORT-v0.4.0.md` §13–15). Still $10 first price, per-run purchase counting and Ball Discount. Save compatibility: no migration needed, the counter is unchanged.
 
 ### Tooling
 * `src/sim/headless.ts` (the real Game class headless with a fake clock), `scripts/surge-bench.ts` (regenerates `src/core/measured-surge.ts`), `scripts/v040-sim.ts --part growth|extended|campaigns|abilities|casual|offline`, `scripts/v040-check.ts` (headless browser). Cache `infinite-bounce-v0.4.0`, `package.json` 0.4.0.
