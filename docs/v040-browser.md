@@ -42,7 +42,7 @@ MEASURED in headless Chromium (software rendering, emulated touch phone viewport
 - ✅ Auto Merge pill visible once unlocked, default OFF ("AUTO OFF")
 - ✅ reserve input "2.5B" previews "Keeps $2.5B untouched"
 - ✅ negative reserve rejected (Apply disabled, "Invalid amount")
-- ✅ rank 10 live: 6 automatic merges, 10 balls left (min 10), max tier 3 (≤ T3), cash $999174 ≥ reserve
+- ✅ rank 10 live: 6 automatic merges, 10 balls left (min 10), max tier 3 (≤ T3), cash $999157 ≥ reserve
 - ✅ status explains the wait: "Status: Minimum ball count reached"
 - ✅ settings survive reload {"enabled":true,"minBalls":10,"maxTier":3,"reserve":999000}
 - ✅ no console errors ()
@@ -56,7 +56,7 @@ MEASURED in headless Chromium (software rendering, emulated touch phone viewport
 
 | frames in 15 s | median frame | p95 frame | frames > 50 ms | auto merges | balls at end | recycles | invalid balances | JS heap |
 |---|---|---|---|---|---|---|---|---|
-| 901 | 16.7 ms | 17.8 ms | 0 | 105 | 90 | 0 | none | 3.7 MB |
+| 901 | 16.7 ms | 17.8 ms | 0 | 107 | 90 | 0 | none | 8.7 MB |
 
-- ✅ 100 balls + Auto Merge r10 + 4 abilities + bulk MAX purchases: 901 frames, median 16.7 ms, p95 17.8 ms, 105 auto merges, balances valid
+- ✅ 100 balls + Auto Merge r10 + 4 abilities + bulk MAX purchases: 901 frames, median 16.7 ms, p95 17.8 ms, 107 auto merges, balances valid
 - ✅ no console errors ()

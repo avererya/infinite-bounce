@@ -11,9 +11,11 @@ import { formatMoney } from './core/format';
 import { claimOffline, type OfflineReport } from './core/offline';
 import { performPrestige, type PrestigeResult } from './core/prestige';
 import { buySkill, type BuyResult } from './core/skills';
+import { commitDrop, lockRebirth, resolveDrop, settleRebirth, skipDrop } from './core/rebirthtx';
+import type { PendingRebirth } from './core/state';
 import { RateTracker } from './core/rate';
 import { cloneState, freshState, type GameState } from './core/state';
-import { loadGame, saveGame, wipeSave, exportString, importString, type StorageLike } from './core/save';
+import { loadGame, saveGame, wipeSave, exportString, importString, deserialize as deserializeState, type StorageLike } from './core/save';
 import { PhysicsWorld } from './physics/world';
 import { getChamber } from './physics/chambers';
 import { Renderer, padColor } from './render/renderer';
@@ -24,6 +26,8 @@ export interface GameEvents {
   offline(report: OfflineReport): void;
   toast(msg: string): void;
   rebirth(result: PrestigeResult): void;
+  /** a Core Drop transaction is pending (just locked, or restored after a reload / import / another tab) */
+  coreDrop(tx: PendingRebirth): void;
 }
 
 /** Wires state + physics + renderer together and runs the frame loop. */
@@ -114,8 +118,6 @@ export class Game {
     this.world.bouncePower = gravityKickScale(g); // constant kick height (docs/gravity-compat.md)
   }
 
-  /** true while a Rebirth is locked but not yet settled (parallel Core Drop feature); the machine is frozen then */
-  get rebirthPending(): boolean { return !!(this.state as { pendingRebirth?: unknown }).pendingRebirth; }
 
   // ---------- lifecycle ----------
   start() {
@@ -134,12 +136,22 @@ export class Game {
 
   stop() { this.running = false; cancelAnimationFrame(this.raf); }
 
+  /** true while a confirmed Rebirth (Core Drop) is unsettled: the completed machine is frozen */
+  get rebirthPending(): boolean { return !!this.state.pendingRebirth; }
+
   private frame(dt: number) {
     const now = Date.now();
     syncAbilityClock(this.state, now);
     this.fx = activeEffects(this.state, now);
     this.applyGravity(); // Surge start/expiry takes effect on the next physics step
     this.renderer.overdrive = this.fx.incomeMult > 1;
+    if (this.rebirthPending) {
+      // frozen machine: no physics, no income, no play time; keep drawing the last frame under the Core Drop overlay
+      this.renderer.draw(this.world, this.state.padLevels, 0);
+      this.rate.tick(dt, 0);
+      this.earnedThisFrame = 0;
+      return;
+    }
     this.world.step(dt);
     this.renderer.draw(this.world, this.state.padLevels, dt);
     // Gravity Surge changes the hit RATE, which cannot be separated per hit: those seconds (plus 3 s of settling) are left out of the offline EMA
@@ -185,6 +197,14 @@ export class Game {
 
   /** Called on load and when the tab becomes visible again. */
   handleOffline() {
+    if (this.rebirthPending) {
+      // neither the completed machine nor the next one earns while the Rebirth is unsettled
+      this.state.lastActive = Date.now();
+      this.persist();
+      this.ev.coreDrop(this.state.pendingRebirth!);
+      this.ev.changed();
+      return;
+    }
     const report = claimOffline(this.state, Date.now());
     this.persist(); // persist immediately so a reload cannot claim twice
     if (report.awarded) { this.welcome = report; this.ev.offline(report); }
@@ -243,6 +263,7 @@ export class Game {
   buyPad(): boolean { return this.purchase('pad', planBulk(this.state, 'pad', 1)) > 0; }
 
   upgradePad(slot?: number): boolean {
+    if (this.rebirthPending) return false;
     if (slot === undefined) return this.purchase('padUp', planBulk(this.state, 'padUp', 1)) > 0;
     const ok = upgradePad(this.state, slot);
     if (ok) { this.renderer.flashPad(slot); this.done(); }
@@ -294,6 +315,7 @@ export class Game {
   }
 
   buySkill(id: string, expectedRank?: number): BuyResult {
+    if (this.rebirthPending) return { ok: false, reason: 'rebirth-pending' };
     const r = buySkill(this.state, id, expectedRank);
     if (r.ok) this.done();
     return r;
@@ -306,6 +328,13 @@ export class Game {
   rebirth(expectedPrestiges: number, chamber?: string): PrestigeResult | null {
     const r = performPrestige(this.state, Date.now(), expectedPrestiges, chamber ?? this.state.chamber);
     if (!r) return null;
+    this.startNextRun();
+    this.ev.rebirth(r);
+    this.ev.changed();
+    return r;
+  }
+
+  private startNextRun() {
     this.rate = new RateTracker(this.state.rate);
     this.earnedThisFrame = 0; this.baselineThisFrame = 0;
     this.autoMergeTimer = 0; // the Auto Merge timer restarts with the new run (settings persist)
@@ -313,9 +342,90 @@ export class Game {
     this.appliedGravity = -1;
     this.applyState();
     this.persist();
-    this.ev.rebirth(r);
+  }
+
+  // ---------- Core Drop Rebirth transaction (src/core/rebirthtx.ts) ----------
+  /**
+   * Confirm Rebirth: lock the base reward + chamber and open Core Drop. `expectedPrestiges` binds the request to the screen the
+   * player saw, so a stale or repeated confirmation is ignored. The lock is written to storage immediately.
+   */
+  confirmRebirth(expectedPrestiges: number, chamber: string): PendingRebirth | null {
+    const now = Date.now();
+    const tx = lockRebirth(this.state, now, expectedPrestiges, chamber); // also ends running abilities (cooldowns start now)
+    if (!tx) return null;
+    this.earnedThisFrame = 0; this.baselineThisFrame = 0;
+    // Auto Merge stops with the locked machine; its settings persist and the timer restarts with the next run
+    this.autoMergeTimer = 0; this.lastAutoMerge = null; this.autoMergeCount = 0;
+    this.fx = activeEffects(this.state, now);
+    this.applyGravity();
+    this.persist();
+    this.ev.coreDrop(tx);
+    this.ev.changed();
+    return tx;
+  }
+
+  /**
+   * Release the ball. The committed position is persisted BEFORE the outcome is computed; if that write fails the drop is not
+   * started (a reload would otherwise restore an un-dropped ball). Returns the transaction, or null if the drop was not committed.
+   */
+  dropCoreBall(txId: string, releaseX: number): PendingRebirth | null {
+    const before = this.state.pendingRebirth ? { ...this.state.pendingRebirth } : undefined;
+    const tx = commitDrop(this.state, txId, releaseX, Date.now());
+    if (!tx) return null;
+    if (!this.persist()) { this.state.pendingRebirth = before; return null; }
+    return tx;
+  }
+
+  /** The committed ball has reached its slot (or the presentation finished): record the result. Idempotent. */
+  resolveCoreDrop(txId: string): PendingRebirth | null {
+    const p = this.state.pendingRebirth;
+    if (p && p.id === txId && p.status === 'resolved') return p;
+    const tx = resolveDrop(this.state, txId, Date.now());
+    if (tx) this.persist();
+    return tx;
+  }
+
+  skipCoreDrop(txId: string): PendingRebirth | null {
+    const tx = skipDrop(this.state, txId, Date.now());
+    if (tx) this.persist();
+    return tx;
+  }
+
+  /**
+   * Continue: settle the Rebirth (award + reset + next machine) in one mutation and one save write. A second call finds no resolved
+   * transaction and does nothing. If the write fails, the in-memory game continues and the stored save still holds the resolved
+   * transaction, so a reload settles it exactly once (nothing is lost or doubled).
+   */
+  settleCoreDrop(txId: string): PrestigeResult | null {
+    const r = settleRebirth(this.state, txId, Date.now());
+    if (!r) return null;
+    this.startNextRun();
     this.ev.changed();
     return r;
+  }
+
+  /**
+   * Another tab wrote the save. Adopt it when it is AHEAD of this tab in the Rebirth transaction (more Rebirths, or a pending
+   * transaction this tab does not know / a later step of the same one), so a stale tab can neither keep a frozen machine running nor
+   * overwrite a pending or settled transaction with older data.
+   */
+  onExternalSave(text: string | null) {
+    if (!text) return;
+    let other: GameState;
+    try { other = deserializeState(text); } catch { return; }
+    const mine = this.state;
+    const order = { awaiting: 1, committed: 2, resolved: 3 } as const;
+    const step = (p: GameState['pendingRebirth']) => (p ? order[p.status] : 0);
+    const ahead = other.meta.prestiges > mine.meta.prestiges
+      || (other.meta.prestiges === mine.meta.prestiges && other.pendingRebirth && (!mine.pendingRebirth
+        || (other.pendingRebirth.id === mine.pendingRebirth.id && step(other.pendingRebirth) > step(mine.pendingRebirth))));
+    if (!ahead) {
+      // this tab is ahead (e.g. it holds a pending transaction the other tab's autosave just overwrote): write it back
+      if (mine.pendingRebirth && (!other.pendingRebirth || other.pendingRebirth.id !== mine.pendingRebirth.id) && other.meta.prestiges === mine.meta.prestiges) this.persist();
+      return;
+    }
+    this.replaceState(other);
+    if (other.pendingRebirth) this.ev.coreDrop(other.pendingRebirth);
   }
 
   setSetting<K extends keyof GameState['settings']>(k: K, v: GameState['settings'][K]) {
@@ -333,6 +443,7 @@ export class Game {
     const st = importString(text);
     this.replaceState(st);
     this.persist();
+    if (st.pendingRebirth) this.ev.coreDrop(st.pendingRebirth); // an imported pending Core Drop resumes in its committed state
   }
 
   resetAll() {

@@ -80,6 +80,85 @@ export interface PrestigeRecord {
   threshold: number;
   /** chamber the run was played in (absent in records made before v0.3, which were all Funnel runs) */
   chamber?: string;
+  /**
+   * Core Drop (absent on Rebirths completed before Core Drop existed: nothing is invented for them). `cores` above is always the
+   * FINAL reward actually received; baseCores is the locked reward before the bonus.
+   */
+  baseCores?: number;
+  /** landing bonus as a fraction (0.02 / 0.04 / 0.07 / 0.10) */
+  dropBonus?: number;
+  bonusCores?: number;
+  dropMode?: CoreDropMode;
+}
+
+/** how a Core Drop bonus was decided: a physical drop that landed, the Skip option, or the stuck/timeout fallback */
+export type CoreDropMode = 'played' | 'skipped' | 'fallback';
+
+/** Lifetime Core Drop statistics (meta.coreDrop). */
+export interface CoreDropStats {
+  /** physical drops that landed in a slot */
+  drops: number;
+  skips: number;
+  /** physical drops that could not resolve normally and settled at the minimum bonus */
+  fallbacks: number;
+  /** all bonus Cores received (landed drops + skips + fallbacks) */
+  bonusCores: number;
+  /** bonus Cores from skips only (so physical-drop statistics can be shown apart) */
+  skipBonusCores: number;
+  /** landed drops per bonus: [2 %, 4 %, 7 %, 10 %] */
+  landings: number[];
+  /** largest single bonus in Cores (any mode) */
+  highestBonus: number;
+  /** sum of the landing percentages of landed drops (for the average landing bonus) */
+  sumLandingPct: number;
+  /** sum of bonusCores / baseCores of landed drops (average actual bonus after whole-Core rounding) */
+  sumEffectivePct: number;
+}
+
+export function emptyCoreDropStats(): CoreDropStats {
+  return { drops: 0, skips: 0, fallbacks: 0, bonusCores: 0, skipBonusCores: 0, landings: [0, 0, 0, 0], highestBonus: 0, sumLandingPct: 0, sumEffectivePct: 0 };
+}
+
+/**
+ * A Rebirth that has been confirmed (base reward and next chamber locked) but not yet settled. While it exists the completed machine is
+ * frozen: no income (live or offline), purchases, merges, skill purchases or new Rebirths. Persisted so a reload restores it exactly.
+ * State machine: awaiting → committed (drop released) → resolved (landed / fallback) → settled (object removed, Cores awarded).
+ * Skip goes awaiting → resolved directly.
+ */
+export interface PendingRebirth {
+  /** unique transaction id */
+  id: string;
+  status: 'awaiting' | 'committed' | 'resolved';
+  /** ms epoch */
+  lockedAt: number;
+  /** the Rebirth number this transaction completes (meta.prestiges + 1 when locked) */
+  prestigeNumber: number;
+  /** locked base Core reward (all existing Core Rewards modifiers applied) */
+  baseCores: number;
+  /** chamber of the next run (locked) */
+  chamber: string;
+  /** completed-run snapshot at lock time */
+  runEarnings: number;
+  runSeconds: number;
+  threshold: number;
+  /** committed random seed (drawn at lock time, before the player positions the ball) */
+  seed: number;
+  /** board geometry version the drop is simulated on */
+  board: number;
+  /** committed release position (board units), set when the ball is dropped */
+  releaseX?: number;
+  committedAt?: number;
+  /** resolution (status 'resolved') */
+  mode?: CoreDropMode;
+  /** landing slot 0..6 (−1 = none: skip or fallback) */
+  slot?: number;
+  bonus?: number;
+  bonusCores?: number;
+  finalCores?: number;
+  /** simulated seconds of the drop (statistics / diagnostics) */
+  dropSeconds?: number;
+  recoveries?: number;
+  resolvedAt?: number;
 }
 
 /** Career statistics of one chamber (completed runs only; the active run is added on display). */
@@ -125,10 +204,12 @@ export interface Meta {
   chamberStats: Record<string, ChamberStats>;
   /** ball tiers the player has ever obtained (ascending, unique) */
   discovered: number[];
+  /** Core Drop lifetime statistics (v0.4 Core Drop) */
+  coreDrop: CoreDropStats;
 }
 
 export function newMeta(): Meta {
-  return { cores: 0, lifetimeCoresEarned: 0, lifetimeCoresSpent: 0, prestiges: 0, highestCoreReward: 0, fastestPrestigeSeconds: 0, bestRunEarnings: 0, skillRanks: {}, nodeSpent: {}, currentThreshold: PRESTIGE.threshold, history: [], chamberAccess: [], chamberStats: {}, discovered: [1] };
+  return { cores: 0, lifetimeCoresEarned: 0, lifetimeCoresSpent: 0, prestiges: 0, highestCoreReward: 0, fastestPrestigeSeconds: 0, bestRunEarnings: 0, skillRanks: {}, nodeSpent: {}, currentThreshold: PRESTIGE.threshold, history: [], chamberAccess: [], chamberStats: {}, discovered: [1], coreDrop: emptyCoreDropStats() };
 }
 
 export interface GameState {
@@ -164,6 +245,8 @@ export interface GameState {
   automation: Automation;
   /** v0.4.0 latest wall-clock time (ms) the ability timers were evaluated at; detects backwards clock changes */
   abilityClock: number;
+  /** confirmed-but-unsettled Rebirth (Core Drop); absent when none (kept out of the JSON entirely) */
+  pendingRebirth?: PendingRebirth;
 }
 
 /**

@@ -2,7 +2,7 @@
 
 A mobile-first, physics-based incremental idle game. Balls bounce around an industrial chamber; every time one strikes an active bounce pad you earn cash. Reinvest in more balls, more pads, higher-tier balls, pad levels and upgrades. **No ads, no microtransactions, no accounts, no backend.**
 
-Status: **v0.4.0 "Overdrive"** — nine chambers, 25 ball tiers, Rebirth/Core skill tree, tier-based merge prices, Auto Merge, bulk purchasing and four active abilities. Design in [GAME_DESIGN.md](GAME_DESIGN.md), changes in [CHANGELOG.md](CHANGELOG.md), full v0.2.3 + v0.3 report in [docs/REPORT.md](docs/REPORT.md), latest report [docs/REPORT-v0.4.0.md](docs/REPORT-v0.4.0.md).
+Status: **v0.4.1** — nine chambers, 25 ball tiers, Rebirth/Core skill tree, tier-based merge prices, Auto Merge, bulk purchasing, four active abilities and the Core Drop Rebirth bonus. Design in [GAME_DESIGN.md](GAME_DESIGN.md), changes in [CHANGELOG.md](CHANGELOG.md), full v0.2.3 + v0.3 report in [docs/REPORT.md](docs/REPORT.md), latest reports [docs/REPORT-v0.4.0.md](docs/REPORT-v0.4.0.md) and [docs/REPORT-core-drop.md](docs/REPORT-core-drop.md).
 
 ## Stack
 
@@ -35,6 +35,8 @@ Dev/analysis tools:
 * `npm run prestige-sim [-- --quick]` — multi-prestige campaign simulator: configurations A–D, buyer / skill / Rebirth policies, threshold-growth sweep (writes `docs/prestige-sim.md/.json`; ~15 min).
 * `npm run casual-sim [-- --days 180]` — daily-session (15 / 30 / 60 / 120 min per day) simulation with real offline rules (writes `docs/casual-sim.md`).
 * `npx tsx scripts/physics-compare.ts '{"padKick":300,"maxSpeed":800}' [pads] [seconds]` — physics candidate comparison across 1–100 balls.
+* `npx tsx scripts/coredrop-bench.ts [--quick]` — Core Drop physics + economy benchmark (writes `docs/coredrop-bench.md/.json`). `scripts/coredrop-tune.ts` is the board search tool.
+* `npm run build && npx tsx scripts/coredrop-check.ts [--shots]` — Core Drop browser flows and layout (headless Chromium).
 * `npm run build && npm run check:v02` — browser flows for the Skill Tree, Rebirth and migration (headless Chrome).
 
 ## v0.3 commands

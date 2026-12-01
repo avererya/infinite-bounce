@@ -31,7 +31,7 @@ export function installClock(clock: Clock, seed?: number): () => void {
 
 export function headlessGame(state: GameState, clock: Clock, storage = memoryStorage()): { game: Game; storage: ReturnType<typeof memoryStorage>; step: (seconds: number, dt?: number) => void } {
   storage.setItem(CONFIG.saveKey, serialize(state, clock.t));
-  const events = { changed: () => {}, offline: () => {}, toast: () => {}, rebirth: () => {} };
+  const events = { changed: () => {}, offline: () => {}, toast: () => {}, rebirth: () => {}, coreDrop: () => {} };
   const game = new Game(storage, stubRenderer(), events);
   const step = (seconds: number, dt = 1 / 60) => {
     const n = Math.round(seconds / dt);

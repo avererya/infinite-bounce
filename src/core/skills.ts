@@ -61,7 +61,7 @@ export function nodeStatus(meta: Meta, node: SkillNodeDef): NodeStatus {
 
 export type BuyResult =
   | { ok: true; cost: number; rank: number }
-  | { ok: false; reason: 'locked-tree' | 'unknown' | 'reserved' | 'prereq' | 'max' | 'funds' | 'stale' };
+  | { ok: false; reason: 'locked-tree' | 'unknown' | 'reserved' | 'prereq' | 'max' | 'funds' | 'stale' | 'rebirth-pending' };
 
 /** Permanent purchase: spends Cores, never refunds. Lowers the available Cores (and so the passive bonus); lifetime Cores earned are untouched. */
 export function buySkill(s: GameState, id: string, expectedRank?: number): BuyResult {

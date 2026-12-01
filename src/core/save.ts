@@ -2,6 +2,9 @@ import { CONFIG, PRESTIGE, UPGRADE_IDS, prestigeThresholdFor } from './config';
 import { DEFAULT_CHAMBER, LEGACY_CHAMBER, CHAMBERS, getChamber, isChamberId } from '../physics/chambers';
 import { NODE_BY_ID, legacyCostOfRanks, prereqsMet, rankCost, totalSpent } from './skills';
 import { SKILL_NODES, ROOT_ID } from './skillconfig';
+import { BONUS_LEVELS, BOARD_VERSION, MIN_BONUS, SLOT_BONUS, bonusForSlot, clampRelease } from '../coredrop/board';
+import { coreDropBonus, coreDropFinal } from './rebirthtx';
+import { emptyCoreDropStats, type CoreDropMode, type CoreDropStats, type PendingRebirth } from './state';
 import { ABILITY_IDS } from './config';
 import { syncAbilityClock } from './abilities';
 import { defaultAutomation, emptyAbilities, defaultSettings, emptyChamberStats, emptyTierMergeCounts, emptyStats, newMeta, newState, freshState, type ChamberStats, type GameState, type Meta, type PrestigeRecord, type Stats } from './state';
@@ -199,6 +202,79 @@ export function sanitizeAutomation(x: unknown, ballCap: number): GameState['auto
   };
 }
 
+/**
+ * v9 (v0.4.0) -> v10 (v0.4.1 Core Drop): Core Drop statistics start at zero and no Rebirth is pending. Purely additive: no balance, history
+ * record or statistic is changed, and nothing is awarded for Rebirths completed before Core Drop (their history keeps the original
+ * reward and gets no invented Core Drop outcome). Idempotent: existing Core Drop data (e.g. a re-run on an already-migrated object)
+ * is kept and sanitized later.
+ */
+MIGRATIONS[9] = (old) => {
+  if (!old || typeof old !== 'object') return old;
+  const meta = old.meta && typeof old.meta === 'object' ? { ...old.meta } : old.meta;
+  if (meta && typeof meta === 'object' && !(meta.coreDrop && typeof meta.coreDrop === 'object')) meta.coreDrop = emptyCoreDropStats();
+  return { ...old, meta };
+};
+
+/** Core Drop statistics from an untrusted save (counters are whole numbers, sums finite and non-negative) */
+export function sanitizeCoreDropStats(x: any): CoreDropStats {
+  const d = emptyCoreDropStats();
+  const o: any = x && typeof x === 'object' ? x : {};
+  const land = Array.isArray(o.landings) ? o.landings : [];
+  return {
+    drops: int(o.drops, 0), skips: int(o.skips, 0), fallbacks: int(o.fallbacks, 0),
+    bonusCores: sanitizeAmount(o.bonusCores, 0, true), skipBonusCores: sanitizeAmount(o.skipBonusCores, 0, true),
+    landings: d.landings.map((_, i) => int(land[i], 0)), highestBonus: sanitizeAmount(o.highestBonus, 0, true),
+    sumLandingPct: num(o.sumLandingPct, 0, 0, 1e12), sumEffectivePct: num(o.sumEffectivePct, 0, 0, 1e15),
+  };
+}
+
+const withPending = (p: PendingRebirth | null): { pendingRebirth?: PendingRebirth } => (p ? { pendingRebirth: p } : {});
+const DROP_MODES = ['played', 'skipped', 'fallback'] as const;
+
+/**
+ * A pending Core Drop transaction from an untrusted save (also used for imports). It must belong to the NEXT Rebirth of this save and
+ * be internally consistent; derived amounts (bonus Cores, final reward) are recomputed from the locked base and the bonus, never taken
+ * from the save. An unusable transaction is dropped: the completed machine was never reset, so the player simply returns to it.
+ */
+export function sanitizePending(x: any, meta: Meta): PendingRebirth | null {
+  if (!x || typeof x !== 'object') return null;
+  // (the checks below return null = "no usable transaction")
+  if (typeof x.id !== 'string' || !x.id || x.id.length > 80) return null;
+  if (!['awaiting', 'committed', 'resolved'].includes(x.status)) return null;
+  if (int(x.prestigeNumber, -1, -1, 1e7) !== meta.prestiges + 1) return null;
+  if (!isChamberId(x.chamber)) return null;
+  const baseCores = sanitizeAmount(x.baseCores, 0, true);
+  if (!(baseCores > 0)) return null;
+  const seed = typeof x.seed === 'number' && Number.isInteger(x.seed) && x.seed >= 0 && x.seed <= 0xffffffff ? x.seed : null;
+  if (seed === null) return null;
+  const p: PendingRebirth = {
+    id: x.id, status: x.status, lockedAt: num(x.lockedAt, 0, 0, 1e15), prestigeNumber: meta.prestiges + 1, baseCores, chamber: x.chamber,
+    runEarnings: sanitizeAmount(x.runEarnings, 0), runSeconds: num(x.runSeconds, 0), threshold: num(x.threshold, prestigeThresholdFor(meta.prestiges), 1, 1e300),
+    seed, board: int(x.board, BOARD_VERSION, 1, 1e6),
+  };
+  if (p.status !== 'awaiting' || x.releaseX !== undefined) {
+    if (typeof x.releaseX === 'number' && Number.isFinite(x.releaseX)) { p.releaseX = clampRelease(x.releaseX); p.committedAt = num(x.committedAt, 0, 0, 1e15); }
+    else if (p.status === 'committed' || (p.status === 'resolved' && x.mode !== 'skipped')) return null; // a drop without its release position
+  }
+  if (p.status === 'resolved') {
+    const mode = DROP_MODES.includes(x.mode) ? (x.mode as CoreDropMode) : null;
+    if (!mode) return null;
+    let slot = -1, bonus: number = MIN_BONUS;
+    if (mode === 'played') {
+      slot = int(x.slot, -1, -1, SLOT_BONUS.length - 1);
+      if (slot < 0) return null;
+      bonus = bonusForSlot(slot);
+    }
+    p.mode = mode; p.slot = slot; p.bonus = bonus;
+    p.bonusCores = coreDropBonus(baseCores, bonus);
+    p.finalCores = coreDropFinal(baseCores, bonus);
+    p.resolvedAt = num(x.resolvedAt, 0, 0, 1e15);
+    if (typeof x.dropSeconds === 'number') p.dropSeconds = num(x.dropSeconds, 0, 0, 1e3);
+    if (typeof x.recoveries === 'number') p.recoveries = int(x.recoveries, 0, 0, 1e4);
+  }
+  return p;
+}
+
 /** per-tier merge counters from an untrusted save: whole numbers in [0, 1e9], one per mergeable tier, anything else 0 */
 export function sanitizeTierMergeCounts(x: unknown): number[] {
   const out = emptyTierMergeCounts();
@@ -273,6 +349,11 @@ export function sanitizeMeta(raw: any): Meta {
         peakBalls: int(h.peakBalls, 0, 0, 100000), peakRate: sanitizeAmount(h.peakRate, 0),
         threshold: num(h.threshold, PRESTIGE.legacyThreshold, 1, 1e300),
         ...(isChamberId(h.chamber) ? { chamber: h.chamber } : {}),
+        // Core Drop details only where they were recorded (older records stay as they were)
+        ...(DROP_MODES.includes(h.dropMode) ? {
+          dropMode: h.dropMode as CoreDropMode, baseCores: sanitizeAmount(h.baseCores, 0, true), bonusCores: sanitizeAmount(h.bonusCores, 0, true),
+          dropBonus: (BONUS_LEVELS as readonly number[]).includes(h.dropBonus) ? h.dropBonus : MIN_BONUS,
+        } : {}),
       });
     }
   }
@@ -291,6 +372,7 @@ export function sanitizeMeta(raw: any): Meta {
   }
   const disc = Array.isArray(r.discovered) ? r.discovered : [];
   for (const t of disc) if (typeof t === 'number') discoverTier(m, Math.floor(t));
+  m.coreDrop = sanitizeCoreDropStats(r.coreDrop);
   return m;
 }
 
@@ -370,6 +452,7 @@ export function sanitizeState(raw: any, now = Date.now()): GameState {
       mergeTutorialSeen: !!(raw.flags && raw.flags.mergeTutorialSeen),
       ...(raw.flags && typeof raw.flags.notice === 'string' && raw.flags.notice ? { notice: raw.flags.notice.slice(0, 400) } : {}),
     },
+    ...withPending(sanitizePending(raw.pendingRebirth, meta)),
   };
 }
 

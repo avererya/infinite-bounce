@@ -420,7 +420,7 @@ describe('v0.4.0 save compatibility', () => {
     delete st.abilities; delete st.automation; delete st.abilityClock; delete st.settings.bulk; st.version = 8;
     for (const k of Object.keys(emptyStats())) if (!(k in newStatsV8)) { delete st.run[k]; delete st.lifetime[k]; }
     const r = deserialize(JSON.stringify({ v: 8, savedAt: T0, state: st }), T0);
-    expect(r.version).toBe(9); expect(MIGRATIONS[8]).toBeTypeOf('function');
+    expect(r.version).toBe(CONFIG.saveVersion); expect(MIGRATIONS[8]).toBeTypeOf('function');
     expect(r.cash).toBe(12345); expect(r.balls).toEqual(s.balls); expect(r.padLevels).toEqual([2, 1]); expect(r.tierMergeCounts[0]).toBe(4);
     expect(r.meta.cores).toBe(77); expect(r.meta.skillRanks).toEqual({ idle_eff: 2 }); expect(r.settings.trails).toBe(false);
     expect(r.settings.bulk).toBe(1);

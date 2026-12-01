@@ -74,8 +74,8 @@ export const CONFIG = {
   /** a brand-new save begins with this much cash (v0.3: a lone ball in The Box earns ≈ 0.1 $/s, so without it the first extra ball takes minutes) */
   newGame: { startingCash: 10 },
   /** app version (keep in sync with package.json and public/sw.js; a test enforces this) */
-  appVersion: '0.4.0',
-  saveVersion: 9,
+  appVersion: '0.4.1',
+  saveVersion: 10,
   saveKey: 'infinite-bounce:save',
   backupKey: 'infinite-bounce:save.bak',
 
