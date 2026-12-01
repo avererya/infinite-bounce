@@ -1,6 +1,7 @@
 import { DEFAULT_CHAMBER } from '../physics/chambers';
 import { MEASURED, MEASURED_BALL_COUNTS } from '../core/measured';
 import { GRAVITY_BALLS, GRAVITY_FACTOR, GRAVITY_MULTS } from '../core/measured-gravity';
+import { SURGE_BALLS, SURGE_FACTOR, SURGE_MULTS } from '../core/measured-surge';
 
 function table(chamber: string) { return MEASURED[chamber] ?? MEASURED[DEFAULT_CHAMBER]; }
 
@@ -45,3 +46,22 @@ export function gravityFactor(g: number, balls: number, chamber: string = DEFAUL
   return at(g0) + (at(g1) - at(g0)) * fg;
 }
 export const gravityHitFactor = gravityFactor;
+
+/**
+ * v0.4.0: measured hit-rate factor of a combined gravity multiplier (regular + permanent + Gravity Surge, up to ×2.70) relative to ×1.00,
+ * from docs/surge-bench.md (bilinear over multipliers and ball counts, clamped to the measured range). Used only as a RATIO
+ * surgeFactor(with) / surgeFactor(without), so both sides come from the same table.
+ */
+export function surgeFactor(g: number, balls: number, chamber: string = DEFAULT_CHAMBER): number {
+  const t = SURGE_FACTOR[chamber] ?? SURGE_FACTOR[DEFAULT_CHAMBER];
+  const lerpIdx = (xs: number[], x: number): [number, number, number] => {
+    if (x <= xs[0]) return [0, 0, 0];
+    if (x >= xs[xs.length - 1]) return [xs.length - 1, xs.length - 1, 0];
+    let i = 0; while (x > xs[i + 1]) i++;
+    return [i, i + 1, (x - xs[i]) / (xs[i + 1] - xs[i])];
+  };
+  const [g0, g1, fg] = lerpIdx(SURGE_MULTS, g);
+  const [b0, b1, fb] = lerpIdx(SURGE_BALLS, balls);
+  const at = (gi: number) => t[gi][b0] + (t[gi][b1] - t[gi][b0]) * fb;
+  return Math.max(0.01, at(g0) + (at(g1) - at(g0)) * fg);
+}

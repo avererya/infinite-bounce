@@ -6,13 +6,37 @@ import { CONFIG, UPGRADE_IDS, tierValue } from '../core/config';
 import { expectedCritFactor, expectedDoubleHitFactor, hitMultiplier, mergeCost, padMultiplier, priceMerge, pricePadUpgrade, stateGravityMultiplier } from '../core/economy';
 import { cloneState, freshState, type GameState } from '../core/state';
 import { skillEffects } from '../core/skills';
-import { gravityHitFactor, hitsPerSecond, slotShare } from './hitmodel';
+import { gravityHitFactor, hitsPerSecond, slotShare, surgeFactor } from './hitmodel';
+import { activeEffects } from '../core/abilities';
+import { stateCritMultiplier } from '../core/economy';
+
+/**
+ * v0.4.0 simulated wall clock (ms). undefined (the default) = no abilities anywhere in the simulator, i.e. exactly the v0.3.3 model.
+ * The v0.4.0 simulator (src/sim/v040sim.ts) sets it every simulated second so merges see Merge Madness and incomeRate sees the
+ * running abilities.
+ */
+export const SIM_CLOCK: { now: number | undefined } = { now: undefined };
 
 /**
  * Expected cash/second for a state using the measured physics hit model and the shared economy formulas.
  * Gravity changes the hit RATE (measured factor table, src/core/measured-gravity.ts); crits and Double Hit change the expected PAYOUT.
  */
-export function incomeRate(s: GameState): number {
+export function incomeRate(s: GameState, now: number | undefined = SIM_CLOCK.now): number {
+  const base = baseIncomeRate(s);
+  if (now === undefined || base === 0) return base;
+  const fx = activeEffects(s, now);
+  let f = fx.incomeMult;
+  if (fx.frenzy) f *= stateCritMultiplier(s) / expectedCritFactor(s);
+  if (fx.gravityAdd > 0) {
+    // Gravity Surge: hit-rate ratio of the combined multiplier vs. the machine's own (both from the v0.4.0 surge benchmark table)
+    const n = s.balls.length;
+    f *= surgeFactor(stateGravityMultiplier(s, fx), n, s.chamber) / surgeFactor(stateGravityMultiplier(s), n, s.chamber);
+  }
+  return base * f;
+}
+
+/** v0.3.3 income model (no abilities): measured hit rate × gravity factor × mean ball value × pad shares × multipliers × crit × Double Hit */
+export function baseIncomeRate(s: GameState): number {
   const n = s.balls.length, p = s.padLevels.length;
   if (n === 0 || p === 0) return 0;
   const hps = hitsPerSecond(n, p, s.chamber) * gravityHitFactor(stateGravityMultiplier(s), n, s.chamber);
@@ -36,7 +60,7 @@ export interface Strategy {
 
 /** the one-tap Merge button: highest-tier affordable pair, one merge per call */
 function mergeLowest(s: GameState): boolean {
-  return mergeBest(s) !== null;
+  return mergeBest(s, SIM_CLOCK.now) !== null;
 }
 
 type Item = 'ball' | 'pad' | 'padUp' | 'upgrade';
@@ -64,14 +88,14 @@ function priority(id: string, label: string, order: Item[], mergeAlways: boolean
       if (mergeAlways) {
         if (mergeLowest(s)) return true;
         // merge-first: if a pair exists but is not yet affordable, save for it when it is close
-        const plan = planMerge(s);
+        const plan = planMerge(s, SIM_CLOCK.now);
         if (plan.kind === 'poor' && plan.cost - s.cash <= income * SAVE_HORIZON) return false;
       } else {
         if (ballsFull(s) && mergeLowest(s)) return true;
         // focused players still take a merge when it is cheap next to their focus purchase
         // (keeps a crowd of 10+ balls; merges only when it costs under half the top item)
         const top = order.map((it) => itemInfo(s, it)).find((i) => i.avail);
-        const plan = planMerge(s);
+        const plan = planMerge(s, SIM_CLOCK.now);
         if (plan.kind === 'ready' && s.balls.length >= 10 && (!top || plan.cost <= top.cost * 0.5) && mergeLowest(s)) return true;
       }
       let topSeen = false;
@@ -102,14 +126,14 @@ function spendShare(): Strategy {
   const items: BItem[] = ['ball', 'pad', 'padUp', 'upgrade', 'merge'];
   const info = (s: GameState, it: BItem) => {
     if (it !== 'merge') return itemInfo(s, it);
-    const plan = planMerge(s);
-    return { avail: plan.kind !== 'none' && s.balls.length >= BALANCED_MERGE_AT, cost: plan.kind === 'none' ? Infinity : plan.cost, buy: () => mergeBest(s) !== null };
+    const plan = planMerge(s, SIM_CLOCK.now);
+    return { avail: plan.kind !== 'none' && s.balls.length >= BALANCED_MERGE_AT, cost: plan.kind === 'none' ? Infinity : plan.cost, buy: () => mergeBest(s, SIM_CLOCK.now) !== null };
   };
   return {
     id: 'balanced', label: 'Balanced (even spend)',
     reset() { for (const k of items) spent[k] = 0; },
     step(s) {
-      if (ballsFull(s)) { const c = nextMergeCost(s); if (mergeLowest(s)) { spent.merge += c; return true; } }
+      if (ballsFull(s)) { const c = nextMergeCost(s, SIM_CLOCK.now); if (mergeLowest(s)) { spent.merge += c; return true; } }
       const order = items.filter((i) => info(s, i).avail).sort((a, b) => spent[a] - spent[b]);
       if (order.length === 0) return false;
       const top = info(s, order[0]);
@@ -140,8 +164,8 @@ function roi(): Strategy {
       const cands: Cand[] = [];
       const gain = (f: (t: GameState) => void) => { const t = cloneState(s); f(t); return incomeRate(t) - base; };
       for (const { tier } of mergeablePairs(s)) {
-        const cost = priceMerge(s, tier);
-        cands.push({ cost, gain: gain((t) => { t.cash = 1e300; mergeTier(t, tier); }), buy: () => mergeTier(s, tier) !== null });
+        const cost = priceMerge(s, tier, SIM_CLOCK.now);
+        cands.push({ cost, gain: gain((t) => { t.cash = 1e300; mergeTier(t, tier); }), buy: () => mergeTier(s, tier, undefined, SIM_CLOCK.now) !== null });
       }
       if (!ballsFull(s)) cands.push({ cost: nextBallCost(s), gain: gain((t) => { t.balls.push({ id: 9e6, tier: 1 }); }), buy: () => buyBall(s) !== null });
       if (!padsFull(s)) cands.push({ cost: nextPadCost(s), gain: gain((t) => { t.padLevels.push(1); }), buy: () => buyPad(s) !== null });

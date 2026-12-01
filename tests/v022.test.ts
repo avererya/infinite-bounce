@@ -191,6 +191,7 @@ describe('v0.2.2 steeper late-rank pricing', () => {
     let t = 0;
     for (const nd of Object.values(NODE_BY_ID)) {
       if (nd.reserved || nd.id === 'rebirth' || nd.id === 'hs_tier') continue;
+      if (nd.branch === 'overdrive' || nd.id === 'idle_automerge') continue; // v0.4.0 additions are priced by the v0.4.0 spec (tests/v040.test.ts)
       // v0.3.2: Starting Balls ranks 11–49 are a deliberately huge long-term tail like Starting Tier; only its v0.3.1 ranks count here
       t += nd.id === 'hs_balls' ? nd.costs!.slice(0, 10).reduce((a, b) => a + b, 0) : totalNodeCost(nd);
     }

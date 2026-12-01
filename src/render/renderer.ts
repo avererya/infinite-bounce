@@ -20,6 +20,9 @@ export class Renderer {
   private time = 0;
   private bursts: Array<{ x: number; y: number; age: number; color: string; core: string }> = [];
   selectedSlot = -1;
+  /** v0.4.0: Overdrive running → restrained amber chamber border glow (two plain strokes, no blur/filters) */
+  overdrive = false;
+  private chamberPath: Path2D | null = null;
   opts: RenderOptions = { trails: true, floatingText: true, reducedEffects: false };
 
   constructor(private canvas: HTMLCanvasElement) {
@@ -109,6 +112,7 @@ export class Renderer {
     const CHAMBER_POINTS = this.chamber.points;
     CHAMBER_POINTS.forEach((p, i) => (i ? path.lineTo(p.x, p.y) : path.moveTo(p.x, p.y)));
     path.closePath();
+    this.chamberPath = path;
     // casing (metal frame): big stroke
     g.lineJoin = 'round';
     g.strokeStyle = '#1b222c'; g.lineWidth = 46; g.stroke(path);
@@ -167,6 +171,13 @@ export class Renderer {
     ctx.drawImage(this.bg!, 0, 0);
     ctx.setTransform(this.dpr * this.scale, 0, 0, this.dpr * this.scale, this.offX * this.dpr, this.offY * this.dpr);
 
+    if (this.overdrive && this.chamberPath) {
+      const pulse = this.opts.reducedEffects ? 0.5 : 0.42 + 0.18 * Math.sin(this.time * 4);
+      ctx.save(); ctx.lineJoin = 'round';
+      ctx.strokeStyle = `rgba(255,181,71,${(pulse * 0.35).toFixed(3)})`; ctx.lineWidth = 10; ctx.stroke(this.chamberPath);
+      ctx.strokeStyle = `rgba(255,200,110,${pulse.toFixed(3)})`; ctx.lineWidth = 2.5; ctx.stroke(this.chamberPath);
+      ctx.restore();
+    }
     this.drawPads(ctx, padLevels, dt);
     this.drawBalls(ctx, world);
     this.drawBursts(ctx, dt);

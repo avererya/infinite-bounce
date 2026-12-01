@@ -197,7 +197,7 @@ describe('skill tree', () => {
     for (let i = 0; i < 10; i++) expect(buySkill(s, 'inc_ball').ok).toBe(true);
     expect(buySkill(s, 'inc_ball')).toEqual({ ok: false, reason: 'max' });
     expect(buySkill(s, 'inc_pad').ok).toBe(true); // 1 rank of the previous node is enough
-    for (const id of ['idle_automerge', 'idle_autobuy', 'idle_smart']) {
+    for (const id of ['idle_autobuy', 'idle_smart']) { // v0.4.0: idle_automerge became the real Auto Merge node
       expect(buySkill(s, id)).toEqual({ ok: false, reason: 'reserved' });
       expect(nodeStatus(s.meta, NODE_BY_ID[id])).toBe('reserved');
     }

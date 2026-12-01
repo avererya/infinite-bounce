@@ -30,7 +30,16 @@
 
     <main id="screens">
       <section id="screen-machine" class="screen active">
-        <div id="chamber"><canvas id="game"></canvas><div id="chamber-name" class="chamber-name"></div><div id="fps" class="fps hidden"></div></div>
+        <div id="chamber"><canvas id="game"></canvas><div id="chamber-name" class="chamber-name"></div><button id="auto-pill" class="auto-pill hidden" aria-label="Auto Merge settings"></button><div id="od-badge" class="od-badge hidden" aria-hidden="true"></div><div id="fps" class="fps hidden"></div></div>
+        <div id="abil-bar">
+          <div id="abil-row" class="abil-row" role="group" aria-label="Abilities">
+            <button class="abil" data-ab="overdrive"><i>⚡</i><span class="abil-t"></span></button>
+            <button class="abil" data-ab="gravitySurge"><i>⤓</i><span class="abil-t"></span></button>
+            <button class="abil" data-ab="criticalFrenzy"><i>✦</i><span class="abil-t"></span></button>
+            <button class="abil" data-ab="mergeMadness"><i>⊛</i><span class="abil-t"></span></button>
+          </div>
+          <div class="seg bulk-seg mini" role="group" aria-label="Purchase quantity"><button data-q="1" class="on" aria-label="Buy 1">×1</button><button data-q="5" aria-label="Buy 5">×5</button><button data-q="10" aria-label="Buy 10">×10</button><button data-q="max" aria-label="Buy maximum">MAX</button></div>
+        </div>
         <div id="actions">
           <button id="btn-ball" class="act"><span class="act-t">Add Ball</span><span class="act-s" id="btn-ball-s"></span></button>
           <button id="btn-pad" class="act"><span class="act-t">Add Pad</span><span class="act-s" id="btn-pad-s"></span></button>
@@ -40,7 +49,7 @@
       </section>
       <section id="screen-upgrades" class="screen">
         <div class="panel-head"><h2>Upgrades</h2>
-          <div class="seg" id="bulk-seg"><button data-q="1" class="on">x1</button><button data-q="10">x10</button><button data-q="100">x100</button><button data-q="max">Max</button></div>
+          <div class="seg bulk-seg" id="bulk-seg"><button data-q="1" class="on">×1</button><button data-q="5">×5</button><button data-q="10">×10</button><button data-q="max">MAX</button></div>
         </div>
         <div id="upgrade-list" class="list"></div>
         <p class="note">Regular upgrades will reset during future prestige events.</p>

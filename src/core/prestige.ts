@@ -4,6 +4,7 @@ import { coreIncomeMultiplier, skillEffects } from './skills';
 import { emptyStats, emptyTierMergeCounts, type GameState, type PrestigeRecord } from './state';
 import { DEFAULT_CHAMBER, isChamberId } from '../physics/chambers';
 import { addAmount } from './numeric';
+import { endAbilitiesForRebirth } from './abilities';
 import { chamberUnlocked, discoverTier, padCapacity, recordCompletedRun, statsFor } from './chamberlogic';
 
 /** Rebirth (prestige) rules. Pure functions over GameState; the UI/game layer only calls these. */
@@ -125,6 +126,8 @@ export function performPrestige(s: GameState, now: number, expectedPrestiges?: n
   m.history.push(record);
   if (m.history.length > PRESTIGE.historyMax) m.history.splice(0, m.history.length - PRESTIGE.historyMax);
 
+  // v0.4.0: running abilities end now and start their full cooldown (cooldowns in progress are kept); Auto Merge settings persist
+  endAbilitiesForRebirth(s, now);
   // 6-7: reset temporary progression and build the new run from permanent bonuses
   s.chamber = nextChamber;
   statsFor(m, nextChamber).runsStarted++;
