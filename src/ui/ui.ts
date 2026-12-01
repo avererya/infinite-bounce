@@ -14,6 +14,8 @@ import { getChamber, CHAMBERS } from '../physics/chambers';
 import { drawBallSprite, padColor, type Renderer } from '../render/renderer';
 import { liveChamberStats, padCapacity } from '../core/chamberlogic';
 import { RebirthView } from './rebirth';
+import { CoreDropView } from './coredrop';
+import type { CoreDropStats, PendingRebirth, PrestigeRecord } from '../core/state';
 import { SkillTreeView } from './skilltree';
 import { BRANCH_INFO } from '../core/skillconfig';
 import { NODE_BY_ID, coreIncomeMultiplier, previewPurchase, rankCost, rankOf, skillEffects, treeUnlocked, totalRanksPurchased } from '../core/skills';
@@ -32,6 +34,7 @@ export class UI {
   private sheetKind: 'pad' | 'node' | 'more' | null = null;
   private tree!: SkillTreeView;
   private rebirthView!: RebirthView;
+  private coreDropView!: CoreDropView;
   private sheetSlot = -1;
   private toastTimer = 0;
   private lastSlow = 0;
@@ -41,7 +44,8 @@ export class UI {
   constructor(private game: Game, private renderer: Renderer) {
     this.tree = new SkillTreeView($('tree-host'), game);
     this.tree.onSelect = (id) => (id ? this.openNode(id) : this.closeSheet());
-    this.rebirthView = new RebirthView(game, () => this.show('tree'), (html, bind) => this.modal(html, bind), () => this.closeModal());
+    this.rebirthView = new RebirthView(game, () => this.show('tree'), (html, bind) => this.modal(html, bind), () => this.closeModal(), (tx) => this.showCoreDrop(tx));
+    this.coreDropView = new CoreDropView(game, (r) => this.afterCoreDrop(r), (m) => this.toast(m));
     this.bindNav();
     $('tree-reset').addEventListener('click', () => this.tree.resetView());
     $('tree-lock-go').addEventListener('click', () => this.show('rebirth'));
@@ -254,13 +258,33 @@ export class UI {
       + row('Best single-run earnings', formatMoney(Math.max(m.bestRunEarnings, run.cashEarned))) + row('Highest Core reward', formatNumber(m.highestCoreReward))
       + row('Current run duration', formatDuration(run.playSeconds)) + row('Lifetime cash earned', formatMoney(life.cashEarned))
       + row('Rebirth requirement (this run)', formatMoney(m.currentThreshold));
-    const hist = m.history.slice(-5).reverse().map((h) => `<div class="row"><span>#${h.n} · ${formatDuration(h.durationSeconds)} · req ${formatMoney(h.threshold)} · ${tierDef(h.highestTier).name}, ${h.peakBalls} balls</span><b>${formatMoney(h.runEarnings)} → ${formatNumber(h.cores)}</b></div>`).join('');
-    $('stats-body').innerHTML = `<div class="grp">Rebirth &amp; Cores</div>${prestigeRows}${hist ? `<div class="grp">Recent Rebirths</div>${hist}` : ''}<div class="grp">Current run</div>${this.statRows(run)}<div class="row"><span>Next merge cost</span><b>${Number.isFinite(nextMergeCost(s)) ? formatMoney(nextMergeCost(s)) : '—'}</b></div>${this.mergeTierRows()}<div class="grp">Lifetime</div>${this.statRows(life)}
+    const hist = m.history.slice(-5).reverse().map((h) => `<div class="row"><span>#${h.n} · ${formatDuration(h.durationSeconds)} · req ${formatMoney(h.threshold)} · ${tierDef(h.highestTier).name}, ${h.peakBalls} balls${this.dropNote(h)}</span><b>${formatMoney(h.runEarnings)} → ${formatNumber(h.cores)}</b></div>`).join('');
+    $('stats-body').innerHTML = `<div class="grp">Rebirth &amp; Cores</div>${prestigeRows}${this.coreDropRows(m.coreDrop)}${hist ? `<div class="grp">Recent Rebirths</div>${hist}` : ''}<div class="grp">Current run</div>${this.statRows(run)}<div class="row"><span>Next merge cost</span><b>${Number.isFinite(nextMergeCost(s)) ? formatMoney(nextMergeCost(s)) : '—'}</b></div>${this.mergeTierRows()}<div class="grp">Lifetime</div>${this.statRows(life)}
       ${this.chamberStatsHtml()}<div class="grp">Income</div>
       <div class="row"><span>Cash / second (10s avg)</span><b>${formatMoney(this.game.rate.perSecond)}</b></div>
       <div class="row"><span>Saved offline rate</span><b>${formatMoney(representativeRate(s.rate))}/s</b></div>
       <div class="row"><span>Offline cap / efficiency</span><b>${CONFIG.offline.maxHours}h / ${Math.round(CONFIG.offline.efficiency * 100)}%</b></div>
       <div class="row"><span>Ball purchases this run</span><b>${s.ballsPurchased}</b></div>`;
+  }
+
+  /** Core Drop part of a history row (older Rebirths have none) */
+  private dropNote(h: PrestigeRecord): string {
+    if (!h.dropMode || h.baseCores === undefined) return '';
+    const how = h.dropMode === 'skipped' ? 'skipped' : h.dropMode === 'fallback' ? 'fallback' : 'Core Drop';
+    return ` · base ${formatNumber(h.baseCores)} + ${formatNumber(h.bonusCores ?? 0)} (${how} +${Math.round((h.dropBonus ?? 0) * 100)}%)`;
+  }
+
+  private coreDropRows(c: CoreDropStats): string {
+    const row = (k: string, v: string) => `<div class="row"><span>${k}</span><b>${v}</b></div>`;
+    if (c.drops + c.skips + c.fallbacks === 0) return '';
+    const avg = c.drops > 0 ? `${(c.sumLandingPct / c.drops).toFixed(2)}% / ${(c.sumEffectivePct / c.drops).toFixed(2)}%` : '—';
+    return `<div class="grp">Core Drop</div>`
+      + row('Drops played / skipped', `${formatNumber(c.drops)} / ${formatNumber(c.skips)}`)
+      + row('Landings 2% · 4% · 7% · 10%', c.landings.map((n) => formatNumber(n)).join(' · '))
+      + row('Avg landing / actual bonus', avg)
+      + row('Bonus Cores earned (incl. skips)', `${formatNumber(c.bonusCores)}${c.skipBonusCores > 0 ? ` (${formatNumber(c.skipBonusCores)} from skips)` : ''}`)
+      + row('Highest single bonus', `${formatNumber(c.highestBonus)} Cores`)
+      + (c.fallbacks > 0 ? row('Unfinished drops (minimum bonus)', formatNumber(c.fallbacks)) : '');
   }
 
   private collectionKey = '';
@@ -465,6 +489,29 @@ export class UI {
     $('sheet-body').querySelector('#sheet-close')!.addEventListener('click', () => this.closeSheet());
   }
 
+  /** open Core Drop for a pending Rebirth (just confirmed, or restored after reload / import / another tab) */
+  showCoreDrop(tx: PendingRebirth) {
+    this.closeSheet();
+    if (!$('modal').classList.contains('hidden')) $('modal').classList.add('hidden');
+    this.coreDropView.show(tx);
+    this.refresh();
+  }
+
+  /** the Rebirth was settled from Core Drop's Continue button: the next machine is running */
+  private afterCoreDrop(r: PrestigeResult) {
+    this.tree.select(null);
+    this.show('machine');
+    this.toast(`Rebirth #${r.prestigeNumber} complete: +${formatNumber(r.cores)} Cores`);
+    if (r.prestigeNumber === 1) {
+      this.modal(`<h3>Skill Tree unlocked</h3><p>Spend your Cores on permanent upgrades. Unspent Cores keep adding +1% income each.</p>
+        <div class="btns"><button class="btn primary" id="rb-sum-tree" style="flex:1">Open Skill Tree</button><button class="btn" id="rb-sum-ok" style="flex:1">Play</button></div>`, (root) => {
+        root.querySelector('#rb-sum-ok')!.addEventListener('click', () => this.closeModal());
+        root.querySelector('#rb-sum-tree')!.addEventListener('click', () => { this.closeModal(); this.show('tree'); });
+      });
+    }
+    this.refresh();
+  }
+
   showRebirth(r: PrestigeResult) {
     this.closeSheet();
     this.tree.select(null);
@@ -497,7 +544,9 @@ export class UI {
     else if (this.screen === 'tree') this.refreshTree();
     else if (this.screen === 'rebirth') this.rebirthView.refresh();
     else if (this.screen === 'stats') { const now = performance.now(); if (now - this.lastSlow > 800 || !this.statsBuilt) { this.lastSlow = now; this.statsBuilt = true; this.refreshStats(); } }
-    $('rebirth-badge').classList.toggle('hidden', !prestigeEligible(s));
+    $('rebirth-badge').classList.toggle('hidden', !prestigeEligible(s) || !!s.pendingRebirth);
+    // the transaction was settled elsewhere (another tab, an import): close a stale Core Drop overlay
+    if (this.coreDropView.open && !s.pendingRebirth) this.coreDropView.hide();
     if (this.sheetKind === 'pad') this.refreshPadSheetButtons();
   }
 

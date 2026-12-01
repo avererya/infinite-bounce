@@ -2,6 +2,7 @@ import './ui/styles.css';
 import { Game } from './game';
 import { Renderer } from './render/renderer';
 import { UI } from './ui/ui';
+import { CONFIG } from './core/config';
 
 const canvas = document.getElementById('game') as HTMLCanvasElement;
 const chamber = document.getElementById('chamber') as HTMLElement;
@@ -9,6 +10,7 @@ const renderer = new Renderer(canvas);
 
 let ui: UI | null = null;
 let pendingOffline: Parameters<UI['showOffline']>[0] | null = null;
+let pendingCoreDrop: Parameters<UI['showCoreDrop']>[0] | null = null;
 
 function storage(): Storage | { getItem(k: string): string | null; setItem(k: string, v: string): void; removeItem(k: string): void } {
   try {
@@ -26,6 +28,7 @@ const game = new Game(storage(), renderer, {
   offline: (r) => { if (ui) ui.showOffline(r); else pendingOffline = r; },
   toast: (m) => ui?.toast(m),
   rebirth: (r) => ui?.showRebirth(r),
+  coreDrop: (tx) => { if (ui) ui.showCoreDrop(tx); else pendingCoreDrop = tx; },
 });
 
 function resize() {
@@ -39,6 +42,7 @@ new ResizeObserver(resize).observe(chamber);
 ui = new UI(game, renderer);
 resize();
 if (pendingOffline) ui.showOffline(pendingOffline);
+if (pendingCoreDrop && game.state.pendingRebirth) ui.showCoreDrop(game.state.pendingRebirth); // reload during Core Drop: restore it
 if (game.recovered) ui.toast('Main save was damaged — restored from backup');
 else if (game.loadError) ui.toast('Saved game was unreadable; started fresh');
 ui.checkNotice();
@@ -50,6 +54,8 @@ document.addEventListener('visibilitychange', () => {
   if (document.hidden) game.onHidden(); else game.onVisible();
 });
 window.addEventListener('pagehide', () => game.onHidden());
+// another tab saved: never let a stale tab overwrite (or keep running past) a pending / settled Core Drop Rebirth
+window.addEventListener('storage', (e) => { if (e.key === CONFIG.saveKey) game.onExternalSave(e.newValue); });
 window.addEventListener('beforeunload', () => game.onHidden());
 
 // PWA service worker (production builds only)

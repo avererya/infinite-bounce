@@ -1,0 +1,751 @@
+{
+ "board": {
+  "width": 300,
+  "height": 420,
+  "ballRadius": 7,
+  "pegRadius": 3.5,
+  "rows": 7,
+  "rowTop": 92,
+  "rowGap": 34,
+  "pegGap": 40,
+  "slotWidths": [
+   25,
+   37,
+   40,
+   96,
+   40,
+   37,
+   25
+  ],
+  "dividerTop": 334,
+  "dividerThickness": 4,
+  "releaseY": 40,
+  "releaseHalfRange": 50,
+  "wallBumpers": true,
+  "gravity": 238,
+  "restitution": 0.53,
+  "pegRestitution": 0.53,
+  "frictionAir": 0.028,
+  "jitterVx": 24,
+  "jitterX": 1.5,
+  "releaseVy": 0
+ },
+ "boardVersion": 1,
+ "uniform": {
+  "n": 20000,
+  "levels": [
+   41.365,
+   29.37,
+   18.75,
+   10.515
+  ],
+  "slots": [
+   1077,
+   1876,
+   2928,
+   8273,
+   2946,
+   1874,
+   1026
+  ],
+  "mean": 4.3661,
+  "rec": 0,
+  "recDrops": 0,
+  "fb": 0,
+  "esc": 0,
+  "t50": 5.508333333333333,
+  "t95": 7.216666666666667,
+  "tmax": 7.683333333333334
+ },
+ "positions": [
+  {
+   "x": 100,
+   "levels": [
+    27.2,
+    39.6,
+    27.7,
+    5.5
+   ],
+   "mean": 4.617
+  },
+  {
+   "x": 105,
+   "levels": [
+    36.9,
+    33.6,
+    22.2,
+    7.3
+   ],
+   "mean": 4.366
+  },
+  {
+   "x": 110,
+   "levels": [
+    34.8,
+    28.1,
+    29,
+    8.1
+   ],
+   "mean": 4.660000000000001
+  },
+  {
+   "x": 115,
+   "levels": [
+    44.6,
+    28.1,
+    13.6,
+    13.7
+   ],
+   "mean": 4.338
+  },
+  {
+   "x": 120,
+   "levels": [
+    48.2,
+    25.7,
+    11.2,
+    14.9
+   ],
+   "mean": 4.266
+  },
+  {
+   "x": 125,
+   "levels": [
+    40.5,
+    23,
+    23.2,
+    13.3
+   ],
+   "mean": 4.684
+  },
+  {
+   "x": 130,
+   "levels": [
+    43,
+    25.2,
+    17.5,
+    14.3
+   ],
+   "mean": 4.523
+  },
+  {
+   "x": 135,
+   "levels": [
+    38.6,
+    30.8,
+    16.9,
+    13.7
+   ],
+   "mean": 4.557
+  },
+  {
+   "x": 140,
+   "levels": [
+    48.9,
+    28.6,
+    16.6,
+    5.9
+   ],
+   "mean": 3.8740000000000006
+  },
+  {
+   "x": 145,
+   "levels": [
+    46.3,
+    27.7,
+    20.7,
+    5.3
+   ],
+   "mean": 4.013
+  },
+  {
+   "x": 150,
+   "levels": [
+    32.7,
+    43.4,
+    15.2,
+    8.7
+   ],
+   "mean": 4.324
+  },
+  {
+   "x": 155,
+   "levels": [
+    42.8,
+    31.3,
+    21.8,
+    4.1
+   ],
+   "mean": 4.0440000000000005
+  },
+  {
+   "x": 160,
+   "levels": [
+    48.9,
+    28,
+    16.2,
+    6.9
+   ],
+   "mean": 3.922
+  },
+  {
+   "x": 165,
+   "levels": [
+    37.7,
+    28.7,
+    18.3,
+    15.3
+   ],
+   "mean": 4.713
+  },
+  {
+   "x": 170,
+   "levels": [
+    39.1,
+    25.6,
+    18.9,
+    16.4
+   ],
+   "mean": 4.769
+  },
+  {
+   "x": 175,
+   "levels": [
+    43.6,
+    22.1,
+    18.4,
+    15.9
+   ],
+   "mean": 4.634
+  },
+  {
+   "x": 180,
+   "levels": [
+    49.3,
+    27.8,
+    9.2,
+    13.7
+   ],
+   "mean": 4.112
+  },
+  {
+   "x": 185,
+   "levels": [
+    42,
+    30.3,
+    13.8,
+    13.9
+   ],
+   "mean": 4.408
+  },
+  {
+   "x": 190,
+   "levels": [
+    38.4,
+    24.1,
+    29.2,
+    8.3
+   ],
+   "mean": 4.606
+  },
+  {
+   "x": 195,
+   "levels": [
+    40.6,
+    30.8,
+    22.4,
+    6.2
+   ],
+   "mean": 4.232
+  },
+  {
+   "x": 200,
+   "levels": [
+    27.9,
+    40.1,
+    25,
+    7
+   ],
+   "mean": 4.612000000000001
+  }
+ ],
+ "seedSets": [
+  {
+   "base": 11,
+   "levels": [
+    40.72,
+    29.54,
+    18.74,
+    11
+   ]
+  },
+  {
+   "base": 22,
+   "levels": [
+    41.26,
+    29.34,
+    18.8,
+    10.6
+   ]
+  },
+  {
+   "base": 33,
+   "levels": [
+    42.52,
+    29.2,
+    18,
+    10.28
+   ]
+  }
+ ],
+ "campaigns": {
+  "x5": {
+   "none": [
+    {
+     "n": 10,
+     "lifetimeCores": 250,
+     "passive": 1.07,
+     "active": 9729,
+     "ranks": 40
+    },
+    {
+     "n": 25,
+     "lifetimeCores": 625,
+     "passive": 1.17,
+     "active": 14960,
+     "ranks": 59
+    },
+    {
+     "n": 50,
+     "lifetimeCores": 1274,
+     "passive": 1.4,
+     "active": 19485,
+     "ranks": 76
+    },
+    {
+     "n": 100,
+     "lifetimeCores": 2791,
+     "passive": 1.28,
+     "active": 24802,
+     "ranks": 99
+    },
+    {
+     "n": 250,
+     "lifetimeCores": 7834,
+     "passive": 1.45,
+     "active": 35899,
+     "ranks": 128
+    }
+   ],
+   "skip": [
+    {
+     "n": 10,
+     "lifetimeCores": 260,
+     "passive": 1.05,
+     "active": 9659,
+     "ranks": 41
+    },
+    {
+     "n": 25,
+     "lifetimeCores": 650,
+     "passive": 1.1400000000000001,
+     "active": 14785,
+     "ranks": 60
+    },
+    {
+     "n": 50,
+     "lifetimeCores": 1335,
+     "passive": 1.5,
+     "active": 19157,
+     "ranks": 77
+    },
+    {
+     "n": 100,
+     "lifetimeCores": 2902,
+     "passive": 1.44,
+     "active": 24380,
+     "ranks": 100
+    },
+    {
+     "n": 250,
+     "lifetimeCores": 8131,
+     "passive": 1.49,
+     "active": 34972,
+     "ranks": 129
+    }
+   ],
+   "target": [
+    {
+     "n": 10,
+     "lifetimeCores": 267,
+     "passive": 1.12,
+     "active": 9692.159629166661,
+     "ranks": 41
+    },
+    {
+     "n": 25,
+     "lifetimeCores": 658,
+     "passive": 1.22,
+     "active": 14840.399072916653,
+     "ranks": 60
+    },
+    {
+     "n": 50,
+     "lifetimeCores": 1361,
+     "passive": 1.25,
+     "active": 19351.798145833338,
+     "ranks": 78
+    },
+    {
+     "n": 100,
+     "lifetimeCores": 2972,
+     "passive": 1.19,
+     "active": 24856.596291666734,
+     "ranks": 101
+    },
+    {
+     "n": 250,
+     "lifetimeCores": 8347,
+     "passive": 3.65,
+     "active": 36366.99072916692,
+     "ranks": 129
+    }
+   ],
+   "measured": [
+    {
+     "n": 10,
+     "lifetimeCores": 263,
+     "passive": 1.08,
+     "active": 9698.159629166661,
+     "ranks": 41
+    },
+    {
+     "n": 25,
+     "lifetimeCores": 659,
+     "passive": 1.23,
+     "active": 14966.399072916653,
+     "ranks": 60
+    },
+    {
+     "n": 50,
+     "lifetimeCores": 1366,
+     "passive": 1.3,
+     "active": 19431.798145833338,
+     "ranks": 78
+    },
+    {
+     "n": 100,
+     "lifetimeCores": 2976,
+     "passive": 1.23,
+     "active": 24963.596291666734,
+     "ranks": 101
+    },
+    {
+     "n": 250,
+     "lifetimeCores": 8355,
+     "passive": 3.73,
+     "active": 36425.99072916692,
+     "ranks": 129
+    }
+   ],
+   "best": [
+    {
+     "n": 10,
+     "lifetimeCores": 262,
+     "passive": 1.07,
+     "active": 9699.159629166661,
+     "ranks": 41
+    },
+    {
+     "n": 25,
+     "lifetimeCores": 661,
+     "passive": 1.25,
+     "active": 14833.399072916653,
+     "ranks": 60
+    },
+    {
+     "n": 50,
+     "lifetimeCores": 1368,
+     "passive": 1.32,
+     "active": 19344.798145833338,
+     "ranks": 78
+    },
+    {
+     "n": 100,
+     "lifetimeCores": 2997,
+     "passive": 1.44,
+     "active": 24914.596291666734,
+     "ranks": 101
+    },
+    {
+     "n": 250,
+     "lifetimeCores": 8407,
+     "passive": 1.32,
+     "active": 36351.99072916692,
+     "ranks": 130
+    }
+   ],
+   "max": [
+    {
+     "n": 10,
+     "lifetimeCores": 280,
+     "passive": 1.1,
+     "active": 9530.159629166661,
+     "ranks": 42
+    },
+    {
+     "n": 25,
+     "lifetimeCores": 700,
+     "passive": 1.08,
+     "active": 14587.399072916653,
+     "ranks": 62
+    },
+    {
+     "n": 50,
+     "lifetimeCores": 1455,
+     "passive": 1.15,
+     "active": 18990.798145833334,
+     "ranks": 80
+    },
+    {
+     "n": 100,
+     "lifetimeCores": 3133,
+     "passive": 1.71,
+     "active": 24366.59629166673,
+     "ranks": 102
+    },
+    {
+     "n": 250,
+     "lifetimeCores": 8858,
+     "passive": 2.62,
+     "active": 34984.990729166915,
+     "ranks": 131
+    }
+   ]
+  },
+  "immediate": {
+   "none": [
+    {
+     "n": 10,
+     "lifetimeCores": 50,
+     "passive": 1,
+     "active": 8229,
+     "ranks": 18
+    },
+    {
+     "n": 25,
+     "lifetimeCores": 125,
+     "passive": 1.02,
+     "active": 16194,
+     "ranks": 29
+    },
+    {
+     "n": 50,
+     "lifetimeCores": 250,
+     "passive": 1.07,
+     "active": 25778,
+     "ranks": 40
+    },
+    {
+     "n": 100,
+     "lifetimeCores": 500,
+     "passive": 1.1400000000000001,
+     "active": 38427,
+     "ranks": 54
+    },
+    {
+     "n": 250,
+     "lifetimeCores": 1272,
+     "passive": 1.38,
+     "active": 65363,
+     "ranks": 76
+    }
+   ],
+   "skip": [
+    {
+     "n": 10,
+     "lifetimeCores": 60,
+     "passive": 1.05,
+     "active": 8010,
+     "ranks": 19
+    },
+    {
+     "n": 25,
+     "lifetimeCores": 150,
+     "passive": 1.07,
+     "active": 15568,
+     "ranks": 31
+    },
+    {
+     "n": 50,
+     "lifetimeCores": 300,
+     "passive": 1,
+     "active": 24076,
+     "ranks": 44
+    },
+    {
+     "n": 100,
+     "lifetimeCores": 600,
+     "passive": 1.2,
+     "active": 35224,
+     "ranks": 58
+    },
+    {
+     "n": 250,
+     "lifetimeCores": 1560,
+     "passive": 1.02,
+     "active": 58468,
+     "ranks": 82
+    }
+   ],
+   "target": [
+    {
+     "n": 10,
+     "lifetimeCores": 60,
+     "passive": 1.05,
+     "active": 8084.159629166662,
+     "ranks": 19
+    },
+    {
+     "n": 25,
+     "lifetimeCores": 150,
+     "passive": 1.07,
+     "active": 15753.399072916653,
+     "ranks": 31
+    },
+    {
+     "n": 50,
+     "lifetimeCores": 300,
+     "passive": 1,
+     "active": 24446.79814583335,
+     "ranks": 44
+    },
+    {
+     "n": 100,
+     "lifetimeCores": 600,
+     "passive": 1.2,
+     "active": 35965.59629166675,
+     "ranks": 58
+    },
+    {
+     "n": 250,
+     "lifetimeCores": 1560,
+     "passive": 1.02,
+     "active": 60321.99072916694,
+     "ranks": 82
+    }
+   ],
+   "measured": [
+    {
+     "n": 10,
+     "lifetimeCores": 60,
+     "passive": 1.05,
+     "active": 8084.159629166662,
+     "ranks": 19
+    },
+    {
+     "n": 25,
+     "lifetimeCores": 150,
+     "passive": 1.07,
+     "active": 15753.399072916653,
+     "ranks": 31
+    },
+    {
+     "n": 50,
+     "lifetimeCores": 300,
+     "passive": 1,
+     "active": 24446.79814583335,
+     "ranks": 44
+    },
+    {
+     "n": 100,
+     "lifetimeCores": 600,
+     "passive": 1.2,
+     "active": 35965.59629166675,
+     "ranks": 58
+    },
+    {
+     "n": 250,
+     "lifetimeCores": 1560,
+     "passive": 1.02,
+     "active": 60321.99072916694,
+     "ranks": 82
+    }
+   ],
+   "best": [
+    {
+     "n": 10,
+     "lifetimeCores": 60,
+     "passive": 1.05,
+     "active": 8084.159629166662,
+     "ranks": 19
+    },
+    {
+     "n": 25,
+     "lifetimeCores": 150,
+     "passive": 1.07,
+     "active": 15753.399072916653,
+     "ranks": 31
+    },
+    {
+     "n": 50,
+     "lifetimeCores": 300,
+     "passive": 1,
+     "active": 24446.79814583335,
+     "ranks": 44
+    },
+    {
+     "n": 100,
+     "lifetimeCores": 600,
+     "passive": 1.2,
+     "active": 35965.59629166675,
+     "ranks": 58
+    },
+    {
+     "n": 250,
+     "lifetimeCores": 1560,
+     "passive": 1.02,
+     "active": 60321.99072916694,
+     "ranks": 82
+    }
+   ],
+   "max": [
+    {
+     "n": 10,
+     "lifetimeCores": 60,
+     "passive": 1.05,
+     "active": 8084.159629166662,
+     "ranks": 19
+    },
+    {
+     "n": 25,
+     "lifetimeCores": 150,
+     "passive": 1.07,
+     "active": 15753.399072916653,
+     "ranks": 31
+    },
+    {
+     "n": 50,
+     "lifetimeCores": 300,
+     "passive": 1,
+     "active": 24446.79814583335,
+     "ranks": 44
+    },
+    {
+     "n": 100,
+     "lifetimeCores": 600,
+     "passive": 1.2,
+     "active": 35965.59629166675,
+     "ranks": 58
+    },
+    {
+     "n": 250,
+     "lifetimeCores": 1560,
+     "passive": 1.02,
+     "active": 60321.99072916694,
+     "ranks": 82
+    }
+   ]
+  }
+ }
+}

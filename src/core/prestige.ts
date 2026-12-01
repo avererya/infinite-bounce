@@ -94,14 +94,35 @@ export interface PrestigeResult {
  * `expectedPrestiges` lets the UI bind a confirmation to the exact prestige count it displayed.
  */
 export function performPrestige(s: GameState, now: number, expectedPrestiges?: number, nextChamber: string = s.chamber): PrestigeResult | null {
-  if (expectedPrestiges !== undefined && expectedPrestiges !== s.meta.prestiges) return null;
-  if (!prestigeEligible(s)) return null;
+  if (!canLockRebirth(s, expectedPrestiges, nextChamber)) return null;
+  const cores = prestigeReward(s, s.run.cashEarned);
+  if (!(cores > 0)) return null;
+  return applyRebirth(s, now, cores, nextChamber);
+}
+
+/**
+ * The checks every Rebirth request must pass (plain Rebirth and the Core Drop lock): bound to the displayed prestige count, eligible,
+ * next chamber available once this Rebirth completes, and no Core Drop transaction already pending.
+ */
+export function canLockRebirth(s: GameState, expectedPrestiges: number | undefined, nextChamber: string): boolean {
+  if (s.pendingRebirth) return false;
+  if (expectedPrestiges !== undefined && expectedPrestiges !== s.meta.prestiges) return false;
+  if (!prestigeEligible(s)) return false;
   // the chamber is part of the Rebirth transaction: it must be available once THIS Rebirth completes (no cost, no mid-run switching)
-  if (!isChamberId(nextChamber) || !chamberUnlocked(s.meta, nextChamber, s.meta.prestiges + 1)) return null;
+  return isChamberId(nextChamber) && chamberUnlocked(s.meta, nextChamber, s.meta.prestiges + 1);
+}
+
+/** Core Drop details stored on the history record of a Rebirth settled through Core Drop */
+export type RebirthExtra = Pick<PrestigeRecord, 'baseCores' | 'dropBonus' | 'bonusCores' | 'dropMode'>;
+
+/**
+ * The Rebirth itself: award `cores` (the FINAL reward), record the finished run, reset temporary progression and start the next run
+ * in `nextChamber` with the permanent starting loadout. One synchronous mutation (callers persist right after). Used by
+ * performPrestige (no Core Drop) and by the Core Drop settlement (src/core/rebirthtx.ts), so both share every reset rule.
+ */
+export function applyRebirth(s: GameState, now: number, cores: number, nextChamber: string, extra?: RebirthExtra): PrestigeResult {
   const m = s.meta;
   const runEarnings = s.run.cashEarned;
-  const cores = prestigeReward(s, runEarnings);
-  if (!(cores > 0)) return null;
   const durationSeconds = s.run.playSeconds;
   const before = coreIncomeMultiplier(m);
   const threshold = currentThreshold(s);
@@ -121,6 +142,7 @@ export function performPrestige(s: GameState, now: number, expectedPrestiges?: n
   const record: PrestigeRecord = {
     n: m.prestiges, at: now, durationSeconds, runEarnings, cores,
     highestTier: s.run.highestTier, peakBalls: s.run.peakBalls, peakRate: s.run.peakRate, threshold, chamber: s.chamber,
+    ...(extra ?? {}),
   };
   m.history.push(record);
   if (m.history.length > PRESTIGE.historyMax) m.history.splice(0, m.history.length - PRESTIGE.historyMax);

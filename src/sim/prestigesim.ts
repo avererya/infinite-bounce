@@ -6,6 +6,8 @@ import { performPrestige, prestigeEligible, prestigeReward, startingLoadout } fr
 import { SKILL_NODES, type Branch, type SkillNodeDef } from '../core/skillconfig';
 import { NODE_BY_ID, buySkill, coreIncomeMultiplier, nodeStatus, rankCost, totalRanksPurchased, totalSpent } from '../core/skills';
 import { freshState, type GameState } from '../core/state';
+import { coreDropBonus } from '../core/rebirthtx';
+import { addAmount } from '../core/numeric';
 import { unlockedChambers } from '../core/chamberlogic';
 import { hitsPerSecond } from './hitmodel';
 import { STRATEGIES, incomeRate, type Strategy } from './simulator';
@@ -183,6 +185,12 @@ export function shouldPrestige(s: GameState, policy: PrestigePolicyId, tracker: 
 
 export function simulateCampaign(opts: {
   purchase: Strategy; skill: SkillPolicyId; prestige: PrestigePolicyId; hours?: number; maxPrestiges?: number; spend?: SpendMode; chamber?: ChamberStrategy;
+  /**
+   * Core Drop model (economy analysis): returns the landing bonus fraction for each Rebirth (e.g. always 0.02 = skip, a draw from a
+   * distribution, …). The bonus is ceil(base × fraction) whole Cores, added to the same Rebirth's reward. `dropSeconds` of frozen
+   * machine time are added per Rebirth (Core Drop earns nothing). Omitted = no Core Drop (the pre-Core-Drop economy).
+   */
+  coreDrop?: { bonus: () => number; dropSeconds?: number };
 }): Campaign {
   const total = (opts.hours ?? 24) * 3600;
   const s = freshState(0);
@@ -208,6 +216,13 @@ export function simulateCampaign(opts: {
       const ranChamber = s.chamber;
       const r = performPrestige(s, t * 1000, undefined, pickChamber(s, opts.chamber ?? 'box'));
       if (!r) continue;
+      if (opts.coreDrop) {
+        const extra = coreDropBonus(r.cores, opts.coreDrop.bonus());
+        s.meta.cores = addAmount(s.meta.cores, extra);
+        s.meta.lifetimeCoresEarned = addAmount(s.meta.lifetimeCoresEarned, extra);
+        r.cores += extra;
+        t += opts.coreDrop.dropSeconds ?? 0;
+      }
       spendCores(s, opts.skill, opts.spend ?? 'aggressive');
       const log: RunLog = {
         n: r.prestigeNumber, durationSeconds: duration, runEarnings: r.runEarnings, cores: r.cores,

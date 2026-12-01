@@ -6,6 +6,7 @@ import type { Game } from '../game';
 import { CHAMBERS, getChamber } from '../physics/chambers';
 import { chamberUnlocked, newlyUnlockedByNextRebirth } from '../core/chamberlogic';
 import { chamberPreviewSvg } from './chamberview';
+import { coreDropRange } from '../core/rebirthtx';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const pct = (m: number) => `+${formatNumber((m - 1) * 100)}%`;
@@ -16,7 +17,7 @@ export class RebirthView {
   /** chamber chosen for the NEXT run (applied only when the Rebirth is confirmed) */
   private selected = '';
   private chKey = '';
-  constructor(private game: Game, private openTree: () => void, private confirm: (html: string, bind: (root: HTMLElement) => void) => void, private closeModal: () => void) {}
+  constructor(private game: Game, private openTree: () => void, private confirm: (html: string, bind: (root: HTMLElement) => void) => void, private closeModal: () => void, private resume: (tx: NonNullable<Game['state']['pendingRebirth']>) => void) {}
 
   private build() {
     const body = $('rebirth-body');
@@ -33,9 +34,16 @@ export class RebirthView {
         <div class="ds" id="rb-first-preview"></div>
       </div>
 
+      <div class="card col hidden" id="rb-pending-card">
+        <div class="nm">Core Drop in progress</div>
+        <div class="ds" id="rb-pending-txt">Your Rebirth is confirmed. Finish Core Drop to collect your Cores and start the next machine.</div>
+        <button class="btn primary" id="rb-resume">Resume Core Drop</button>
+      </div>
+
       <div class="card col hidden" id="rb-ready-card">
         <div class="ds" style="text-align:center">Rebirth now to receive</div>
         <div class="big" style="text-align:center" id="rb-reward">0 Cores</div>
+        <div class="ds rb-drop" style="text-align:center" id="rb-drop-range"></div>
         <div class="kv" id="rb-kv"></div>
         <div class="ds">Progress to the next extra Core</div>
         <div class="bar thin"><i id="rb-next-bar"></i></div>
@@ -63,6 +71,7 @@ export class RebirthView {
       <div class="ds list-ds">Cores (spent and unspent) · skill-tree purchases · lifetime statistics · prestige history · settings.</div>
       <p class="note" id="rb-footnote"></p>`;
     $('rb-go').addEventListener('click', () => this.askConfirm());
+    $('rb-resume').addEventListener('click', () => { const p = this.game.state.pendingRebirth; if (p) this.resume(p); });
     $('rb-tree').addEventListener('click', () => this.openTree());
     this.built = true;
   }
@@ -70,7 +79,9 @@ export class RebirthView {
   refresh() {
     if (!this.built) this.build();
     const s = this.game.state, m = s.meta;
-    const eligible = prestigeEligible(s);
+    const pending = s.pendingRebirth;
+    $('rb-pending-card').classList.toggle('hidden', !pending);
+    const eligible = prestigeEligible(s) && !pending;
     const earned = s.run.cashEarned;
     $('rb-earned').textContent = formatMoney(earned);
     const T = currentThreshold(s);
@@ -85,18 +96,21 @@ export class RebirthView {
     const go = $<HTMLButtonElement>('rb-go');
     go.disabled = !eligible;
     const reward = prestigeReward(s);
-    go.textContent = eligible ? `Rebirth for ${formatNumber(reward)} Core${reward === 1 ? '' : 's'}` : 'Rebirth (not yet eligible)';
+    const range = coreDropRange(reward);
+    go.textContent = pending ? 'Rebirth confirmed (Core Drop pending)' : eligible ? `Rebirth for ${formatNumber(reward)}–${formatNumber(range.max)} Cores` : 'Rebirth (not yet eligible)';
     $('rb-tree').classList.toggle('hidden', !treeUnlocked(m));
     if (eligible) {
       const cur = coreIncomeMultiplier(m);
-      const after = coreIncomeMultiplier({ cores: m.cores + reward });
+      const afterMin = coreIncomeMultiplier({ cores: m.cores + range.min }), afterMax = coreIncomeMultiplier({ cores: m.cores + range.max });
       $('rb-reward').textContent = `${formatNumber(reward)} Core${reward === 1 ? '' : 's'}`;
+      $('rb-drop-range').textContent = `Base reward · Core Drop bonus +2% to +10% · potential total ${formatNumber(range.min)}–${formatNumber(range.max)} Cores`;
       $('rb-kv').innerHTML = [
         ['Run earnings', formatMoney(earned)], ['This requirement', formatMoney(T)],
-        ['Core reward now', formatNumber(reward)], ['Next Core needs', `${formatMoney(nextCoreProgress(s).remaining)} more`],
-        ['Available Cores now', formatNumber(m.cores)], ['Available after Rebirth', formatNumber(m.cores + reward)],
-        ['Passive bonus now', pct(cur)], ['Passive bonus after', pct(after)],
-        ['Lifetime Cores (career)', `${formatNumber(m.lifetimeCoresEarned)} → ${formatNumber(m.lifetimeCoresEarned + reward)}`],
+        ['Base Core reward now', formatNumber(reward)], ['Core Drop bonus', `+${formatNumber(range.minBonus)} to +${formatNumber(range.maxBonus)}`],
+        ['Potential total reward', `${formatNumber(range.min)}–${formatNumber(range.max)}`], ['Next Core needs', `${formatMoney(nextCoreProgress(s).remaining)} more`],
+        ['Available Cores now', formatNumber(m.cores)], ['Available after (guaranteed / max)', `${formatNumber(m.cores + range.min)} / ${formatNumber(m.cores + range.max)}`],
+        ['Passive bonus now', pct(cur)], ['Passive bonus after (guaranteed / max)', `${pct(afterMin)} / ${pct(afterMax)}`],
+        ['Lifetime Cores (career)', `${formatNumber(m.lifetimeCoresEarned)} → ${formatNumber(m.lifetimeCoresEarned + range.min)}–${formatNumber(m.lifetimeCoresEarned + range.max)}`],
         ['Current run duration', formatDuration(s.run.playSeconds)], ['Rebirth number', `#${m.prestiges + 1}`],
         ['Next requirement', formatMoney(prestigeThresholdFor(m.prestiges + 1))],
       ].map(([k, v]) => `<span>${k}</span><span>${v}</span>`).join('');
@@ -154,15 +168,16 @@ export class RebirthView {
 
   private askConfirm() {
     const s = this.game.state;
-    if (!prestigeEligible(s)) return;
+    if (!prestigeEligible(s) || s.pendingRebirth) return;
     const reward = prestigeReward(s);
+    const range = coreDropRange(reward);
     const expected = s.meta.prestiges;
     const chamber = this.chosen();
     this.confirm(`
       <h3>Rebirth?</h3>
-      <p>You will receive <b style="color:var(--good)">${formatNumber(reward)} Core${reward === 1 ? '' : 's'}</b>.</p>
+      <p>Base reward: <b style="color:var(--good)">${formatNumber(reward)} Core${reward === 1 ? '' : 's'}</b>, locked in when you confirm. Then play <b>Core Drop</b> for a bonus of +2% to +10% (total <b>${formatNumber(range.min)}–${formatNumber(range.max)} Cores</b>), or skip it for +2%. Your base reward is never at risk.</p>
       <p><b>Resets:</b> your cash, balls, pads, pad levels, regular cash upgrades and run statistics.<br><b>Stays:</b> all Cores, skill-tree upgrades, lifetime statistics, Rebirth history and settings.</p>
-      <p style="font-size:13px">Available Cores: ${formatNumber(s.meta.cores)} → <b>${formatNumber(s.meta.cores + reward)}</b> (passive bonus ${pct(coreIncomeMultiplier(s.meta))} → ${pct(coreIncomeMultiplier({ cores: s.meta.cores + reward }))}) · Next Rebirth needs <b>${formatMoney(prestigeThresholdFor(s.meta.prestiges + 1))}</b> run earnings (this one: ${formatMoney(currentThreshold(s))}).</p>
+      <p style="font-size:13px">Available Cores: ${formatNumber(s.meta.cores)} → <b>${formatNumber(s.meta.cores + range.min)}–${formatNumber(s.meta.cores + range.max)}</b> (passive bonus ${pct(coreIncomeMultiplier(s.meta))} → ${pct(coreIncomeMultiplier({ cores: s.meta.cores + range.min }))}–${pct(coreIncomeMultiplier({ cores: s.meta.cores + range.max }))}) · Next Rebirth needs <b>${formatMoney(prestigeThresholdFor(s.meta.prestiges + 1))}</b> run earnings (this one: ${formatMoney(currentThreshold(s))}).</p>
       <p style="color:var(--dim);font-size:13px">Next run in <b>${getChamber(this.chosen()).name}</b>${this.chosen() === s.chamber ? '' : ' (chamber change)'}: ${this.loadoutHtml().replace(/<br>.*$/, '')}</p>
       <div class="btns"><button class="btn" id="rb-cancel" style="flex:1">Not yet</button><button class="btn primary" id="rb-confirm" style="flex:1">Rebirth now</button></div>`,
     (root) => {
@@ -171,7 +186,7 @@ export class RebirthView {
       btn.addEventListener('click', () => {
         btn.disabled = true; // rapid taps can't submit twice; the game also binds to the prestige count
         this.closeModal();
-        this.game.rebirth(expected, chamber);
+        this.game.confirmRebirth(expected, chamber); // locks the base reward + chamber and opens Core Drop
       });
     });
   }

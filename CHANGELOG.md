@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.3.4 — Core Drop
+
+### Rebirth
+* **Core Drop**: confirming a Rebirth now locks the base Core reward (formula and Core Rewards modifiers unchanged) and the selected chamber, then opens a small Plinko-style board. Position one Core ball in the central release area (drag, tap, arrow keys or ◀ ▶) and drop it; it falls through seven rows of pegs into **10% | 7% | 4% | 2% | 4% | 7% | 10%** slots. Bonus Cores = `ceil(base × bonus)`, added to the same Rebirth (available + lifetime Cores). Continue completes the Rebirth with the existing reset.
+* **Skip Core Drop** takes the minimum +2% (same rounding). The base reward is never at risk; no fees, retries or purchases.
+* The board is a real, isolated physics simulation (own Matter engine, fixed 300×420 logical board, fixed 120 Hz step). The slot is wherever the ball falls; nothing is weighted or pre-selected. Measured on 20,000 simulated drops: 2% 41.4 %, 4% 29.4 %, 7% 18.8 %, 10% 10.5 %, average bonus 4.39 % (`docs/coredrop-bench.md`).
+* Rebirth screen and confirmation show the base reward, the bonus range and the potential total, and separate guaranteed vs. maximum Cores / passive bonus.
+
+### Safety
+* Persistent Rebirth transaction (`state.pendingRebirth`): awaiting → committed → resolved → settled. The drop seed is drawn at lock time and the release position is saved before the ball moves, so refreshing never re-rolls; reloads restore the exact step (a committed drop is replayed deterministically). Settlement is one mutation + one save write; repeated taps, stale screens and a second tab cannot settle twice.
+* While a Rebirth is pending the finished machine is frozen: no live or offline income, purchases, merges, skill purchases or new Rebirths. Offline time during Core Drop is credited to neither machine.
+
+### Statistics
+* New Core Drop section (drops / skips, landings per bonus, average landing and actual bonus, bonus Cores, highest bonus). Rebirth history entries record base reward, bonus, bonus Cores and played / skipped / fallback; older entries are unchanged.
+
+### Saves (schema 8 → 9)
+* Adds zeroed Core Drop statistics; no pending Rebirth. Nothing else changes; nothing is awarded retroactively.
+
 ## 0.3.3 — Tier-Based Merge Economy
 
 ### Merging

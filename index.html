@@ -69,6 +69,31 @@
 
   <div id="sheet" class="sheet hidden" role="dialog" aria-modal="true"><div class="sheet-card"><div id="sheet-body"></div></div></div>
   <div id="modal" class="modal hidden" role="dialog" aria-modal="true"><div class="modal-card"><div id="modal-body"></div></div></div>
+  <div id="coredrop" class="coredrop hidden" role="dialog" aria-modal="true" aria-labelledby="cd-title">
+    <div class="cd-card">
+      <div class="cd-head">
+        <h3 id="cd-title">Core Drop</h3>
+        <div class="cd-meta"><span>Base reward <b id="cd-base">0 Cores</b></span><span class="cd-range" id="cd-range"></span></div>
+      </div>
+      <div class="cd-board" id="cd-board"><canvas id="cd-canvas" tabindex="0" role="slider" aria-label="Ball release position. Use left and right arrow keys to move, Enter to drop." aria-valuemin="0" aria-valuemax="100" aria-valuenow="50"></canvas></div>
+      <div class="cd-foot">
+        <div id="cd-aim">
+          <div class="cd-hint">Drag or tap above the pegs to position the ball, then drop it. Your base reward is safe.</div>
+          <div class="cd-row">
+            <button class="btn cd-nudge" id="cd-left" aria-label="Move ball left">◀</button>
+            <button class="btn primary cd-drop" id="cd-drop">Drop</button>
+            <button class="btn cd-nudge" id="cd-right" aria-label="Move ball right">▶</button>
+          </div>
+          <button class="cd-skip" id="cd-skip">Skip Core Drop (take +2%)</button>
+        </div>
+        <div id="cd-dropping" class="hidden"><div class="cd-hint">Dropping… the result is locked in.</div></div>
+        <div id="cd-result" class="hidden" aria-live="polite">
+          <div id="cd-summary"></div>
+          <button class="btn primary cd-continue" id="cd-continue">Continue</button>
+        </div>
+      </div>
+    </div>
+  </div>
   <div id="toast" class="toast hidden"></div>
   <div id="tip" class="tip hidden" role="status"><span id="tip-text"></span><button id="tip-ok" class="btn">Got it</button></div>
   <script type="module" src="/src/main.ts"></script>
