@@ -299,7 +299,7 @@ describe('v0.3 ball tiers (25)', () => {
   });
   it('merges all the way up the tier range, one tier at a time', () => {
     const s = newState(0);
-    s.cash = 1e15;
+    s.cash = 1e300; // v0.3.3 tier pricing: the T24 merge alone costs far more than 1e15
     s.balls = [{ id: 1, tier: 1 }, { id: 2, tier: 1 }]; s.nextBallId = 3;
     let top = 1;
     for (let t = 1; t < 25; t++) {
@@ -313,12 +313,12 @@ describe('v0.3 ball tiers (25)', () => {
   });
   it('maximum-tier balls cannot merge; a lower eligible pair is chosen instead; no charge for invalid merges', () => {
     const s = newState(0);
-    s.cash = 1e6;
+    s.cash = 1e300;
     s.balls = [{ id: 1, tier: 25 }, { id: 2, tier: 25 }];
     expect(planMerge(s).kind).toBe('none');
     const before = s.cash;
     expect(mergeBest(s)).toBeNull();
-    expect(s.cash).toBe(before); expect(s.runMergeCount).toBe(0);
+    expect(s.cash).toBe(before); expect(s.tierMergeCounts.every((n) => n === 0)).toBe(true);
     s.balls = [{ id: 1, tier: 25 }, { id: 2, tier: 25 }, { id: 3, tier: 4 }, { id: 4, tier: 4 }, { id: 5, tier: 9 }, { id: 6, tier: 9 }];
     expect(mergeablePairs(s).map((p) => p.tier)).toEqual([4, 9]);
     const r = mergeBest(s)!;
@@ -425,10 +425,11 @@ describe('v0.3 large numbers', () => {
   it('prices for the late game stay finite and positive', async () => {
     const { priceBall, pricePad, priceMerge } = await import('../src/core/economy');
     const s = newState(0);
-    s.ballsPurchased = 49; s.runMergeCount = 300; s.padLevels = new Array(13).fill(1);
-    for (const v of [priceBall(s), pricePad(s), priceMerge(s)]) { expect(Number.isFinite(v)).toBe(true); expect(v).toBeGreaterThan(0); }
+    s.ballsPurchased = 49; s.tierMergeCounts.fill(300); s.padLevels = new Array(13).fill(1);
+    const merges = () => Array.from({ length: 24 }, (_, i) => priceMerge(s, i + 1));
+    for (const v of [priceBall(s), pricePad(s), ...merges()]) { expect(Number.isFinite(v)).toBe(true); expect(v).toBeGreaterThan(0); }
     s.meta.skillRanks = { eng_ball: 10, eng_pad: 10, eng_merge: 10 };
-    for (const v of [priceBall(s), pricePad(s), priceMerge(s)]) expect(v).toBeGreaterThanOrEqual(1);
+    for (const v of [priceBall(s), pricePad(s), ...merges()]) expect(v).toBeGreaterThanOrEqual(1);
   });
 });
 

@@ -2,7 +2,7 @@
 
 A mobile-first, physics-based incremental idle game. Balls bounce around an industrial chamber; every time one strikes an active bounce pad you earn cash. Reinvest in more balls, more pads, higher-tier balls, pad levels and upgrades. **No ads, no microtransactions, no accounts, no backend.**
 
-Status: **v0.3** — nine chambers, 25 ball tiers, Rebirth/Core skill tree. Design in [GAME_DESIGN.md](GAME_DESIGN.md), changes in [CHANGELOG.md](CHANGELOG.md), full v0.2.3 + v0.3 report in [docs/REPORT.md](docs/REPORT.md).
+Status: **v0.3.3** — nine chambers, 25 ball tiers, Rebirth/Core skill tree, tier-based merge prices. Design in [GAME_DESIGN.md](GAME_DESIGN.md), changes in [CHANGELOG.md](CHANGELOG.md), full v0.2.3 + v0.3 report in [docs/REPORT.md](docs/REPORT.md), latest report [docs/REPORT-v0.3.3.md](docs/REPORT-v0.3.3.md).
 
 ## Stack
 
@@ -13,7 +13,7 @@ TypeScript · Vite · Matter.js (physics) · Canvas 2D (rendering) · vanilla DO
 ```bash
 npm install
 npm run dev          # http://localhost:5173 (open on a phone via your LAN IP to test touch)
-npm test             # 271 automated tests
+npm test             # 369 automated tests
 npm run typecheck    # tsc --noEmit
 npm run build        # type-check + production build into dist/
 npm run preview      # serve dist/ locally (service worker only registers in production builds)
@@ -42,6 +42,7 @@ Dev/analysis tools:
 * `npm run chamber-report` — writes `docs/chambers.md`.
 * v0.3.1 analyses (each writes into `docs/`): `npx tsx scripts/rebound-experiment.ts`, `rebound-select.ts`, `merge-benchmark.ts`, `merge-pricing.ts`, `bounce-replacement.ts`, `targets.ts`; browser check `npm run build && npx tsx scripts/v031-check.ts`.
 * v0.3.2: `npx tsx scripts/gravity-bench.ts` (regenerates `src/core/measured-gravity.ts`), `gravity-compat.ts`, `v032-sim.ts --part fresh|prices|access|campaigns|casual`, browser check `npm run build && npx tsx scripts/v032-check.ts`.
+* v0.3.3: `npx tsx scripts/v033-sim.ts --part prices|playtest|grid|fresh|extended|inventories|campaigns` (writes `docs/v033-*.md`; merge price candidates live in `src/sim/mergecurves.ts`), browser check `npm run build && npx tsx scripts/v033-check.ts [--shots]`. Merge prices are configured in `CONFIG.merge.stages`.
 * `npm run build && npx tsx scripts/v030-check.ts` — chamber picker, collection, Starting Tier and large-number browser flows (headless Chrome; set `CHROME_PATH`).
 
 ## Deploying to Cloudflare Pages

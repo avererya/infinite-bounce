@@ -79,13 +79,13 @@ describe('v0.3.1 save compatibility (no schema change)', () => {
     s.meta.skillRanks = { hs_tier: 3, inc_ball: 4 }; s.meta.nodeSpent = { hs_tier: 1550, inc_ball: 20 };
     s.meta.discovered = [1, 2, 3, 4, 5, 9]; s.meta.currentThreshold = 8_123_456;
     s.cash = 123456.789; s.balls = [{ id: 1, tier: 5 }, { id: 2, tier: 5 }, { id: 3, tier: 9 }]; s.nextBallId = 4;
-    s.padLevels = [3, 2, 1]; s.upgrades.ballValue = 7; s.ballsPurchased = 11; s.runMergeCount = 6;
+    s.padLevels = [3, 2, 1]; s.upgrades.ballValue = 7; s.ballsPurchased = 11; s.tierMergeCounts[4] = 6;
     s.settings.trails = false;
     const back = deserialize(serialize(s), 5000);
     expect(back.chamber).toBe('tower'); expect(back.balls).toEqual(s.balls); expect(back.cash).toBeCloseTo(s.cash, 6);
     expect(back.padLevels).toEqual([3, 2, 1]); expect(back.upgrades.ballValue).toBe(7);
     expect(back.meta.cores).toBe(777); expect(back.meta.lifetimeCoresEarned).toBe(5000); expect(back.meta.discovered).toEqual([1, 2, 3, 4, 5, 9]);
-    expect(back.meta.currentThreshold).toBe(8_123_456); expect(back.ballsPurchased).toBe(11); expect(back.runMergeCount).toBe(6);
+    expect(back.meta.currentThreshold).toBe(8_123_456); expect(back.ballsPurchased).toBe(11); expect(back.tierMergeCounts[4]).toBe(6);
     expect(back.settings.trails).toBe(false);
     expect(JSON.parse(serialize(s)).v).toBe(CONFIG.saveVersion); // tier VALUES are derived from the tier number, never stored (v0.3.2 bumps the schema to 7 for Gravity/Double Hit)
   });

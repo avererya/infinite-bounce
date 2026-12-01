@@ -1,7 +1,7 @@
 import { CONFIG, PRESTIGE, UPGRADE_IDS, prestigeThresholdFor, type UpgradeId } from './config';
 import { ballCapacity } from './economy';
 import { coreIncomeMultiplier, skillEffects } from './skills';
-import { emptyStats, type GameState, type PrestigeRecord } from './state';
+import { emptyStats, emptyTierMergeCounts, type GameState, type PrestigeRecord } from './state';
 import { DEFAULT_CHAMBER, isChamberId } from '../physics/chambers';
 import { addAmount } from './numeric';
 import { chamberUnlocked, discoverTier, padCapacity, recordCompletedRun, statsFor } from './chamberlogic';
@@ -135,7 +135,7 @@ export function performPrestige(s: GameState, now: number, expectedPrestiges?: n
   s.nextBallId = 1;
   for (let i = 0; i < lo.ballCount; i++) s.balls.push({ id: s.nextBallId++, tier: lo.ballTier });
   s.ballsPurchased = 0;
-  s.runMergeCount = 0; // cumulative merge pricing restarts each run (lifetime.merges is kept)
+  s.tierMergeCounts = emptyTierMergeCounts(); // v0.3.3: every tier's merge price restarts each run (run/lifetime merge totals are kept)
   s.padLevels = new Array(lo.padCount).fill(lo.padLevel);
   for (const id of UPGRADE_IDS as UpgradeId[]) s.upgrades[id] = Math.min(CONFIG.upgrades[id].maxLevel, lo.freeUpgradeLevel);
   s.run = emptyStats();

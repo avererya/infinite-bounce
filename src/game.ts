@@ -1,5 +1,5 @@
 import {
-  addCash, buyBall, buyPad, buyUpgrade, ballsFull, lowestPadSlot, mergeBest, recordHit, rollDoubleHit, upgradeLowestPad, upgradePad,
+  addCash, buyBall, buyPad, buyUpgrade, ballsFull, executeMerge, lowestPadSlot, mergeBest, type MergePlan, recordHit, rollDoubleHit, upgradeLowestPad, upgradePad,
 } from './core/actions';
 import { CONFIG, tierDef, type UpgradeId } from './core/config';
 import { gravityKickScale, hitValue, stateCritChance, stateGravity, stateGravityMultiplier } from './core/economy';
@@ -185,9 +185,13 @@ export class Game {
     return n > 0;
   }
 
-  /** One tap = exactly one merge: the highest-tier affordable matching pair. */
-  mergeBest(): boolean {
-    const r = mergeBest(this.state);
+  /**
+   * One tap = exactly one merge: the highest-tier affordable matching pair. `shown` = the plan the button displayed; when given, only
+   * that pair at that price is performed (revalidated: pair present, price unchanged, affordable), so the charge always matches the
+   * displayed price. Without it the plan is made now. Returns false (nothing charged) when the merge is no longer valid.
+   */
+  mergeBest(shown?: MergePlan): boolean {
+    const r = shown ? executeMerge(this.state, shown) : mergeBest(this.state);
     if (!r) return false;
     this.state.flags.mergeTutorialSeen = true; // the player found merging on their own
     const ball = this.world.mergeBodies(r.removed[0], r.removed[1], r.created, r.tier);

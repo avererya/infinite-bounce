@@ -7,17 +7,17 @@
  */
 import { writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { CONFIG, tierValue } from '../src/core/config';
+import { CONFIG, LEGACY_GLOBAL_MERGE, tierValue } from '../src/core/config';
 import { formatDuration, formatMoney, formatNumber } from '../src/core/format';
 import { freshState } from '../src/core/state';
-import { mergeCost } from '../src/core/economy';
+import { legacyMergeCost as mergeCost } from '../src/core/economy';
 import { PURCHASE_STRATEGIES } from '../src/sim/prestigesim';
 import { incomeRate, simulate } from '../src/sim/simulator';
 
 const root = (p: string) => fileURLToPath(new URL(p, import.meta.url));
 const md: string[] = [];
 const out = (l = '') => { md.push(l); console.log(l); };
-const M = CONFIG.merge, B = CONFIG.balls;
+const M = LEGACY_GLOBAL_MERGE, B = CONFIG.balls;
 
 out('# Cumulative merge pricing with 4.25× tiers (v0.3.1)\n');
 out(`Merge price = ceil(${M.baseCost} × ${M.costGrowth}^(merges this run) × (1 − Merge Discount)), independent of the tier; the counter resets with every Rebirth. Ball price = ceil(${B.baseCost} × ${B.costGrowth}^(balls bought this run)). Nothing in this file changes either formula; it is evidence for a later decision.\n`);

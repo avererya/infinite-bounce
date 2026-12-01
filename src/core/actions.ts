@@ -84,53 +84,78 @@ export function mergeablePairs(s: GameState): Array<{ tier: number; pairs: numbe
   return out.sort((a, b) => a.tier - b.tier);
 }
 
+/**
+ * The merge the one-tap Merge button (and, from v0.4, Auto Merge) will perform. v0.3.3 tier-based pricing:
+ * - 'ready': the HIGHEST-tier matching pair the player can afford right now (unaffordable higher pairs never block a cheaper one);
+ * - 'poor': no pair is affordable; `tier`/`cost` describe the CHEAPEST matching pair (what the player is saving for);
+ * - 'none': no matching pair below the maximum tier.
+ * `cost` is exactly what executeMerge will charge for this plan.
+ */
 export type MergePlan =
   | { kind: 'ready'; tier: number; cost: number }
   | { kind: 'poor'; tier: number; cost: number }
   | { kind: 'none' };
 
-/**
- * The merge the one-tap Merge button will perform: the highest-tier matching pair.
- * Every merge costs the same at a given point in the run, so there is no cheaper fallback:
- * 'ready' if affordable, 'poor' if not, 'none' if no pair exists.
- */
+/** every mergeable pair tier with its current price (ascending tier); shared by planMerge, the UI and the simulator */
+export function mergeOptions(s: GameState): Array<{ tier: number; pairs: number; cost: number }> {
+  return mergeablePairs(s).map((p) => ({ ...p, cost: priceMerge(s, p.tier) }));
+}
+
 export function planMerge(s: GameState): MergePlan {
-  const pairs = mergeablePairs(s);
-  if (pairs.length === 0) return { kind: 'none' };
-  const tier = pairs[pairs.length - 1].tier;
-  const cost = priceMerge(s);
-  return { kind: canAfford(s, cost) ? 'ready' : 'poor', tier, cost };
+  const opts = mergeOptions(s);
+  if (opts.length === 0) return { kind: 'none' };
+  for (let i = opts.length - 1; i >= 0; i--) if (canAfford(s, opts[i].cost)) return { kind: 'ready', tier: opts[i].tier, cost: opts[i].cost };
+  let cheap = opts[0];
+  for (const o of opts) if (o.cost < cheap.cost) cheap = o;
+  return { kind: 'poor', tier: cheap.tier, cost: cheap.cost };
 }
 
 export interface MergeResult { removed: [number, number]; created: number; tier: number; cost: number }
 
 /**
- * Merge two balls of `tier` into one of tier+1 for the current cumulative merge price.
- * Only a successful merge increments the run merge counter. Does not touch ball purchase-cost scaling.
+ * Merge two balls of SOURCE `tier` into one of tier + 1 for that tier's current price. The single transaction path for every merge.
+ * Revalidates everything at execution time: tier mergeable, a matching pair present, price finite and affordable, and (when the
+ * caller passes the price it showed) the price unchanged. Only a successful merge deducts cash and increments that tier's counter
+ * plus the run/lifetime merge statistics. Never touches ball purchase-cost scaling.
  */
-export function mergeTier(s: GameState, tier: number): MergeResult | null {
-  if (tier >= CONFIG.tiers.maxTier || tier < 1) return null;
+export function mergeTier(s: GameState, tier: number, expectedCost?: number): MergeResult | null {
+  if (!Number.isInteger(tier) || tier >= CONFIG.tiers.maxTier || tier < 1) return null;
   const idxs: number[] = [];
   for (let i = 0; i < s.balls.length && idxs.length < 2; i++) if (s.balls[i].tier === tier) idxs.push(i);
   if (idxs.length < 2) return null;
-  const cost = priceMerge(s);
+  const cost = priceMerge(s, tier);
+  if (expectedCost !== undefined && cost !== expectedCost) return null; // the shown price is stale: never charge a different amount
   if (!canAfford(s, cost) || !spend(s, cost)) return null;
   const a = s.balls[idxs[0]], b = s.balls[idxs[1]];
   s.balls.splice(idxs[1], 1);
   s.balls.splice(idxs[0], 1);
   const id = s.nextBallId++;
   s.balls.push({ id, tier: tier + 1 });
-  s.runMergeCount++;
+  while (s.tierMergeCounts.length < tier) s.tierMergeCounts.push(0);
+  s.tierMergeCounts[tier - 1] = (s.tierMergeCounts[tier - 1] || 0) + 1;
   bumpBoth(s, (st) => { st.merges++; });
   noteTier(s, tier + 1);
   discoverTier(s.meta, tier + 1);
   return { removed: [a.id, b.id], created: id, tier: tier + 1, cost };
 }
 
-/** One press of the Merge button: performs exactly one merge of the highest-tier pair, if affordable. */
+/**
+ * Execute a plan produced by planMerge (possibly on an earlier frame). Only a 'ready' plan whose pair still exists and whose price is
+ * still exactly the planned price is performed; otherwise nothing happens (the caller re-plans and redraws).
+ */
+export function executeMerge(s: GameState, plan: MergePlan): MergeResult | null {
+  return plan.kind === 'ready' ? mergeTier(s, plan.tier, plan.cost) : null;
+}
+
+/** price shown on the Merge button: the planned pair's price (Infinity when there is no pair) */
+export function nextMergeCost(s: GameState): number {
+  const p = planMerge(s);
+  return p.kind === 'none' ? Infinity : p.cost;
+}
+
+/** One press of the Merge button: plan now, then perform exactly that one merge (highest affordable matching pair). */
 export function mergeBest(s: GameState): MergeResult | null {
-  const plan = planMerge(s);
-  return plan.kind === 'ready' ? mergeTier(s, plan.tier) : null;
+  return executeMerge(s, planMerge(s));
 }
 
 // ----- pads -----

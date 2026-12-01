@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { addCash, buyBall, mergeBest, recordHit, rollDoubleHit } from '../src/core/actions';
+import { addCash, buyBall, mergeBest, nextMergeCost, recordHit, rollDoubleHit } from '../src/core/actions';
 import { CONFIG, PRESTIGE, tierDef } from '../src/core/config';
 import {
-  doubleHitChance, expectedDoubleHitFactor, gravityKickScale, gravityMultiplier, hitValue, mergeCost, nextMergeCost, stateCritMultiplier, stateGravity,
+  doubleHitChance, expectedDoubleHitFactor, gravityKickScale, gravityMultiplier, hitValue, mergeCost, stateCritMultiplier, stateGravity,
   stateGravityMultiplier, upgradeCost,
 } from '../src/core/economy';
 import { formatMoney, formatNumber } from '../src/core/format';
@@ -36,34 +36,32 @@ function v6Save(mut: (s: GameState) => void, bouncePower: number): string {
   return JSON.stringify({ v: 6, savedAt: 1000, state: st });
 }
 
-describe('v0.3.2 merge pricing', () => {
-  it('first merge costs $25 and grows 45 % per successful merge, tier-independent', () => {
-    expect(CONFIG.merge.baseCost).toBe(25); expect(CONFIG.merge.costGrowth).toBe(1.45);
-    for (let n = 0; n < 40; n++) expect(mergeCost(n)).toBe(Math.ceil(25 * Math.pow(1.45, n)));
+describe('v0.3.2 merge pricing (superseded by v0.3.3 tier-based pricing)', () => {
+  it('first Standard merge still costs $25; any tier\'s price no longer depends on merges of other tiers', () => {
     const s = newState(0);
-    expect(nextMergeCost(s)).toBe(25);
     s.balls = [{ id: 1, tier: 9 }, { id: 2, tier: 9 }, { id: 3, tier: 1 }, { id: 4, tier: 1 }]; s.nextBallId = 5; s.cash = 1000;
+    expect(nextMergeCost(s)).toBe(25); // the Obsidian pair is unaffordable, so the Standard pair is offered
     const r = mergeBest(s)!;
-    expect(r.tier).toBe(10); expect(r.cost).toBe(25); // highest-eligible pair, still the base price
-    expect(nextMergeCost(s)).toBe(Math.ceil(25 * 1.45)); expect(s.runMergeCount).toBe(1);
+    expect(r.tier).toBe(2); expect(r.cost).toBe(25);
+    expect(s.tierMergeCounts[0]).toBe(1); expect(mergeCost(9)).toBe(mergeCost(9, s.tierMergeCounts[8]));
   });
-  it('Merge Discount applies in the established order: ceil(25 × 1.45^n × (1 − discount))', () => {
+  it('Merge Discount applies in the established order: ceil(base × growth^n × (1 − discount))', () => {
     const s = newState(0); s.meta.prestiges = 1; s.meta.skillRanks = { eng_cap: 1, eng_ball: 1, eng_pad: 1, eng_bounce: 1, eng_merge: 4 };
-    s.runMergeCount = 6;
-    expect(nextMergeCost(s)).toBe(Math.ceil(25 * Math.pow(1.45, 6) * 0.8));
+    s.tierMergeCounts[0] = 6; s.balls = [{ id: 1, tier: 1 }, { id: 2, tier: 1 }];
+    expect(nextMergeCost(s)).toBe(Math.ceil(25 * Math.pow(CONFIG.merge.stages[0].countGrowth, 6) * 0.8));
   });
-  it('a failed merge does not increment the counter; Rebirth resets it', () => {
+  it('a failed merge does not increment any counter; Rebirth resets them', () => {
     const s = newState(0); s.balls = [{ id: 1, tier: 1 }, { id: 2, tier: 1 }]; s.nextBallId = 3; s.cash = 24;
-    expect(mergeBest(s)).toBeNull(); expect(s.runMergeCount).toBe(0);
-    s.cash = 25; expect(mergeBest(s)).not.toBeNull(); expect(s.runMergeCount).toBe(1);
+    expect(mergeBest(s)).toBeNull(); expect(s.tierMergeCounts.every((n) => n === 0)).toBe(true);
+    s.cash = 25; expect(mergeBest(s)).not.toBeNull(); expect(s.tierMergeCounts[0]).toBe(1);
     s.run.cashEarned = PRESTIGE.threshold;
     performPrestige(s, 5000);
-    expect(s.runMergeCount).toBe(0); expect(nextMergeCost(s)).toBe(25);
+    expect(s.tierMergeCounts.every((n) => n === 0)).toBe(true);
   });
-  it('existing runs keep their merge counters (nothing is refunded or recalculated)', () => {
-    const st = deserialize(v6Save((s) => { s.runMergeCount = 9; s.lifetime.merges = 40; s.run.merges = 9; s.cash = 777; }, 0), 2000);
-    expect(st.runMergeCount).toBe(9); expect(st.lifetime.merges).toBe(40); expect(st.cash).toBe(777);
-    expect(nextMergeCost(st)).toBe(Math.ceil(25 * Math.pow(1.45, 9)));
+  it('a v0.3.1 (schema v6) run migrates through v7 to v8: per-tier counters start at 0, merge totals kept, nothing refunded', () => {
+    const st = deserialize(v6Save((s) => { (s as any).runMergeCount = 9; s.lifetime.merges = 40; s.run.merges = 9; s.cash = 777; }, 0), 2000);
+    expect(st.tierMergeCounts.every((n) => n === 0)).toBe(true); expect(st.lifetime.merges).toBe(40); expect(st.run.merges).toBe(9); expect(st.cash).toBe(777);
+    expect('runMergeCount' in st).toBe(false);
   });
   it('the first-merge tutorial flag is unchanged by the migration', () => {
     expect(deserialize(v6Save((s) => { s.flags.mergeTutorialSeen = false; }, 0), 2000).flags.mergeTutorialSeen).toBe(false);
@@ -185,10 +183,10 @@ describe('v0.3.2 Bounce Power → Gravity save migration', () => {
     expect(st.meta.cores).toBe(438); expect(st.meta.lifetimeCoresEarned).toBe(500); expect(st.meta.lifetimeCoresSpent).toBe(62);
     expect(skillEffects(st.meta).gravityAdd).toBeCloseTo(0.15, 12);
   });
-  it('every older schema still migrates (v1 → v7) with Bounce Power converted', () => {
+  it('every older schema still migrates (v1 → current) with Bounce Power converted', () => {
     const v1 = { v: 1, savedAt: 0, state: { cash: 50, balls: [{ id: 1, tier: 2 }], nextBallId: 2, ballsPurchased: 3, padLevels: [2], upgrades: { ballValue: 1, padEfficiency: 0, bouncePower: 4, critChance: 0, critMultiplier: 0 }, lifetime: {}, run: {}, rate: {}, lastActive: 0, settings: {} } };
     const st = deserialize(JSON.stringify(v1), 10);
-    expect(st.version).toBe(7); expect(st.upgrades.gravity).toBe(2); expect(st.upgrades.doubleHit).toBe(0);
+    expect(st.version).toBe(CONFIG.saveVersion); expect(st.upgrades.gravity).toBe(2); expect(st.upgrades.doubleHit).toBe(0);
     expect(st.run.doubleHits).toBe(0); expect(st.lifetime.doubleHits).toBe(0);
   });
 });
@@ -315,7 +313,7 @@ describe('v0.3.2 Starting Balls (49 ranks) and capacity', () => {
     expect(r.loadout).toMatchObject({ ballCount: 32, ballTier: 20 });
     expect(s.balls).toHaveLength(32); expect(s.balls.every((b) => b.tier === 20)).toBe(true);
     expect(s.meta.discovered).toContain(20); // advanced starting balls are discovered when granted
-    addCash(s, 1e15);
+    addCash(s, 1e299); // v0.3.3: advanced merges are priced by tier (affordability is covered by the v0.3.3 report)
     let merges = 0;
     while (mergeBest(s)) merges++;
     expect(merges).toBe(31); expect(s.balls).toEqual([expect.objectContaining({ tier: 25 })]);

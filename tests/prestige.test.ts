@@ -236,7 +236,7 @@ describe('skill tree', () => {
     const fx = skillEffects(s.meta);
     expect(fx.ballDiscount).toBeLessThanOrEqual(0.9);
     expect(priceBall(s)).toBeGreaterThanOrEqual(MIN_PRICE);
-    expect(priceMerge(s)).toBeGreaterThanOrEqual(MIN_PRICE);
+    for (let t = 1; t < 25; t++) expect(priceMerge(s, t)).toBeGreaterThanOrEqual(MIN_PRICE);
   });
   it('hitValue grows with permanent Ball Value', () => {
     const a = post(0); const b = post(0, { inc_ball: 10 });

@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.3.3 — Tier-Based Merge Economy
+
+### Merging
+* **Merge prices are per source tier.** The global "successful merges this run" counter no longer prices anything. Each source tier has its own counter: merging two Standard balls raises only the next Standard price, never Copper's or Amethyst's. All counters reset on Rebirth. Run and lifetime merge totals are kept for statistics.
+* **Formula** (`CONFIG.merge`, data-driven stages): `ceil(basePrice(tier) × countGrowth(tier)^mergesOfThatTierThisRun × (1 − Merge Discount))`, minimum $1. Base price $25 for Standard, ×14 per tier through Ruby → Plasma ($13.45M for Amethyst → Ruby, $188.24M for Ruby → Plasma), ×10 per tier for Ruby–Inferno, ×6 per tier from Frost up. Within-tier growth is 10 % (Standard–Inferno) and 5 % (Frost and above). Seven curves × eight growth settings were benchmarked (`docs/REPORT-v0.3.3.md`).
+* **One-tap Merge** now picks the highest-tier pair the player can AFFORD, so unaffordable higher pairs never block cheaper ones. With nothing affordable it is disabled and shows the cheapest pair's price. A tap performs exactly the merge the button showed, revalidated at that moment.
+* **Merge button**: still "Merge", plus a one-line pair indicator (source dots › result dot, "T1→2") at the same button size. The tooltip explains per-tier prices, Statistics lists merges and the next price per tier, and the first-merge tip mentions per-tier prices.
+* One merge engine (`mergeOptions` / `planMerge` / `mergeTier` / `executeMerge` in `src/core/actions.ts`) is shared by the button, the simulator and the planned v0.4 Auto Merge.
+
+### Saves (schema 7 → 8)
+* v0.3.2 saves have no per-tier history, so every per-tier counter starts at 0 for the run in progress (one-time benefit; nothing is attributed to Standard). The old global counter is dropped. Everything else is kept unchanged: cash, balls, merge totals, chamber, pads, upgrades, Cores, threshold, collection, chamber statistics, history and settings.
+
+### Tooling
+* `scripts/v033-sim.ts` (prices / playtest / grid / fresh / extended / inventories / campaigns), `scripts/v033-check.ts` (headless browser), `src/sim/mergecurves.ts` (benchmark candidates). The simulator tracks merges and merge spending per source tier. `LEGACY_GLOBAL_MERGE` / `legacyMergeCost` keep the old formula for comparisons only.
+* Cache `infinite-bounce-v0.3.3`, `package.json` 0.3.3. 369 tests.
+
 ## 0.3.2 — Upgrades & permanent progression
 
 ### Regular upgrades
