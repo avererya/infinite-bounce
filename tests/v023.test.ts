@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { buyBall, buyPad, mergeBest, mergeTier } from '../src/core/actions';
+import { buyBall, buyPad, mergeBest, mergeTier, nextMergeCost } from '../src/core/actions';
 import { CONFIG, PRESTIGE } from '../src/core/config';
-import { getModifiers, mergeCost, nextMergeCost, priceBall, pricePad } from '../src/core/economy';
+import { getModifiers, mergeCost, priceBall, pricePad } from '../src/core/economy';
 import { earningsForCores, nextCoreProgress, performPrestige, prestigeReward, startingLoadout } from '../src/core/prestige';
 import { deserialize, serialize } from '../src/core/save';
 import { CONFIRM_FRACTION, buySkill, coreIncomeMultiplier, previewPurchase } from '../src/core/skills';
@@ -118,16 +118,15 @@ describe('v0.2.3 early purchase prices', () => {
     expect(s.ballsPurchased).toBe(0);
     expect(priceBall(s)).toBe(10);
   });
-  it('merge price is ceil(base × 1.45^merges) (base $25 since v0.3.2), tier-independent, resets with Rebirth', () => {
-    expect(mergeCost(0)).toBe(25); expect(mergeCost(1)).toBe(Math.ceil(25 * 1.45));
-    expect(mergeCost(5)).toBe(Math.ceil(25 * Math.pow(1.45, 5)));
+  it('merge price (v0.3.3) is per source tier: the T3 pair is chosen when affordable and only the Gold counter rises', () => {
+    expect(mergeCost(1)).toBe(25); expect(mergeCost(1, 1)).toBe(Math.ceil(25 * CONFIG.merge.stages[0].countGrowth));
     const s = newState(0);
     s.cash = 1e6; s.balls = [{ id: 1, tier: 3 }, { id: 2, tier: 3 }, { id: 3, tier: 1 }, { id: 4, tier: 1 }]; s.nextBallId = 5;
-    expect(nextMergeCost(s)).toBe(25);
-    expect(mergeBest(s)!.tier).toBe(4); // highest eligible pair (T3+T3 -> T4) first
-    expect(s.runMergeCount).toBe(1); expect(nextMergeCost(s)).toBe(mergeCost(1));
+    expect(nextMergeCost(s)).toBe(mergeCost(3));
+    expect(mergeBest(s)!.tier).toBe(4); // highest eligible affordable pair (T3+T3 -> T4) first
+    expect(s.tierMergeCounts[2]).toBe(1); expect(nextMergeCost(s)).toBe(25); // only the Standard pair is left, still at its base price
     expect(mergeTier(s, 2)).toBeNull(); // no pair -> no charge
-    expect(s.runMergeCount).toBe(1);
+    expect(s.tierMergeCounts[1]).toBe(0);
   });
   it('the first additional pad costs $100', () => {
     const s = newState(0); s.cash = 1e6;

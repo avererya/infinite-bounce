@@ -1,4 +1,4 @@
-import { CONFIG, MIN_PRICE, tierValue, type UpgradeId } from './config';
+import { CONFIG, LEGACY_GLOBAL_MERGE, MIN_PRICE, tierValue, type MergeStage, type UpgradeId } from './config';
 import { coreIncomeMultiplier, discounted, skillEffects, type SkillEffects } from './skills';
 import type { GameState } from './state';
 
@@ -50,16 +50,58 @@ export function padUpgradeCost(level: number): number {
   return Math.ceil(CONFIG.pads.upgradeBaseCost * Math.pow(CONFIG.pads.upgradeGrowth, level - 1));
 }
 
+// ---------- merge pricing (v0.3.3: tier-based) ----------
+/** the stage of the merge price curve that covers SOURCE tier `tier` */
+export function mergeStage(tier: number, stages: ReadonlyArray<MergeStage> = CONFIG.merge.stages): MergeStage {
+  let st = stages[0];
+  for (const x of stages) if (tier >= x.fromTier) st = x;
+  return st;
+}
+
+/** basePrice for every source tier 1 … maxTier − 1 (index = tier); built from the data-driven stages */
+export function buildMergeBasePrices(firstPrice: number = CONFIG.merge.firstPrice, stages: ReadonlyArray<MergeStage> = CONFIG.merge.stages,
+  maxTier: number = CONFIG.tiers.maxTier): number[] {
+  const out: number[] = [0, firstPrice];
+  for (let t = 2; t < maxTier; t++) out[t] = out[t - 1] * mergeStage(t - 1, stages).baseGrowth;
+  return out;
+}
+
+let baseCache: { first: number; stages: ReadonlyArray<MergeStage>; max: number; table: number[] } | null = null;
+/** undiscounted first price of merging two balls of SOURCE tier `tier` this run (Infinity for tiers that cannot merge) */
+export function mergeBasePrice(tier: number): number {
+  if (!Number.isInteger(tier) || tier < 1 || tier >= CONFIG.tiers.maxTier) return Infinity;
+  const m = CONFIG.merge;
+  // rebuilt whenever the config object changes (tests and benchmarks swap `stages` / `firstPrice`)
+  if (!baseCache || baseCache.first !== m.firstPrice || baseCache.stages !== m.stages || baseCache.max !== CONFIG.tiers.maxTier) {
+    baseCache = { first: m.firstPrice, stages: m.stages, max: CONFIG.tiers.maxTier, table: buildMergeBasePrices() };
+  }
+  return baseCache.table[tier];
+}
+
+/** within-tier price growth per successful merge of SOURCE tier `tier` this run */
+export function mergeCountGrowth(tier: number): number { return mergeStage(tier).countGrowth; }
+
 /**
- * Cumulative merge pricing (v0.2.1): the price of a merge depends only on how many merges have succeeded
- * this run, never on the tier being merged:
- *   ceil(baseCost × costGrowth^runMergeCount × permanentMergeDiscountMultiplier)
- * Overflows to Infinity (never affordable) for absurd counts.
+ * Undiscounted-or-discounted cash price of merging two balls of SOURCE tier `tier`, after `tierMerges` successful merges of that
+ * tier this run:  ceil(basePrice(tier) × countGrowth(tier)^tierMerges × discountMultiplier).
+ * Overflows to Infinity (never affordable, never free) for absurd counts; max-tier and invalid tiers are Infinity.
  */
-export function mergeCost(runMergeCount: number, discountMultiplier = 1): number {
-  const n = Math.max(0, Math.floor(runMergeCount));
+export function mergeCost(tier: number, tierMerges = 0, discountMultiplier = 1): number {
+  const n = Number.isFinite(tierMerges) ? Math.max(0, Math.floor(tierMerges)) : Infinity;
   const d = Number.isFinite(discountMultiplier) && discountMultiplier > 0 ? Math.min(1, discountMultiplier) : 1;
-  return Math.ceil(CONFIG.merge.baseCost * Math.pow(CONFIG.merge.costGrowth, n) * d);
+  const p = Math.ceil(mergeBasePrice(tier) * Math.pow(mergeCountGrowth(tier), n) * d);
+  return Number.isNaN(p) ? Infinity : p;
+}
+
+/** v0.3.2 global price of the (n+1)-th merge of a run, any tier (analysis only; see LEGACY_GLOBAL_MERGE) */
+export function legacyMergeCost(runMerges: number, discountMultiplier = 1): number {
+  return Math.ceil(LEGACY_GLOBAL_MERGE.baseCost * Math.pow(LEGACY_GLOBAL_MERGE.costGrowth, Math.max(0, Math.floor(runMerges))) * discountMultiplier);
+}
+
+/** successful merges of SOURCE tier `tier` in the current run (the tier's price counter) */
+export function tierMergeCount(s: GameState, tier: number): number {
+  const v = s.tierMergeCounts[tier - 1];
+  return typeof v === 'number' && v > 0 ? v : 0;
 }
 
 export function padMultiplier(level: number): number {
@@ -75,13 +117,15 @@ export function upgradeCost(id: UpgradeId, level: number): number {
 export function priceBall(s: GameState): number { return discounted(ballCost(s.ballsPurchased), skillEffects(s.meta).ballDiscount); }
 export function pricePad(s: GameState): number { return discounted(padCost(s.padLevels.length), skillEffects(s.meta).padDiscount); }
 export function pricePadUpgrade(s: GameState, level: number): number { return discounted(padUpgradeCost(level), skillEffects(s.meta).upgradeDiscount); }
-/** price of the next merge (any tier): current-run counter × permanent Merge Discount (skill node eng_merge), never below MIN_PRICE */
-export function priceMerge(s: GameState): number {
-  const c = mergeCost(s.runMergeCount, 1 - skillEffects(s.meta).mergeDiscount);
-  return CONFIG.merge.baseCost > 0 ? Math.max(MIN_PRICE, c) : MIN_PRICE;
+/**
+ * What the player pays to merge two balls of SOURCE tier `tier` right now: the tier's own counter × permanent Merge Discount
+ * (skill node eng_merge), never below MIN_PRICE. Infinity for max-tier/invalid tiers. Single source of truth for the Merge button,
+ * the simulator and (v0.4) Auto Merge.
+ */
+export function priceMerge(s: GameState, tier: number): number {
+  const c = mergeCost(tier, tierMergeCount(s, tier), 1 - skillEffects(s.meta).mergeDiscount);
+  return Number.isFinite(c) ? Math.max(MIN_PRICE, c) : Infinity;
 }
-/** alias used by UI / tests */
-export const nextMergeCost = priceMerge;
 export function priceUpgrade(s: GameState, id: UpgradeId, level: number): number { return discounted(upgradeCost(id, level), skillEffects(s.meta).upgradeDiscount); }
 
 // ---------- upgrade effects ----------

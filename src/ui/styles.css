@@ -41,6 +41,12 @@ button { font: inherit; color: inherit; border: 0; background: none; cursor: poi
 .act.ready { border-color: var(--good); box-shadow: 0 0 12px rgba(61,255,155,.25); }
 #btn-merge.ready { border-color: var(--tier, var(--good)); box-shadow: 0 0 12px color-mix(in srgb, var(--tier, #3dff9b) 35%, transparent); }
 #btn-merge .act-t { font-size: 12px; white-space: nowrap; }
+/* v0.3.3 pair indicator: ● ● › ● T1→2 (source pair → result), one compact line */
+.merge-pair { display: flex; align-items: center; gap: 2px; height: 10px; font-size: 9px; line-height: 1; color: var(--dim); white-space: nowrap; overflow: hidden; max-width: 100%; }
+.merge-pair:empty { display: none; }
+.merge-pair i { display: inline-block; width: 7px; height: 7px; border-radius: 50%; flex: none; }
+.merge-pair b { font-weight: 800; margin: 0 1px; }
+.merge-pair em { font-style: normal; font-weight: 700; margin-left: 3px; font-variant-numeric: tabular-nums; }
 
 #nav { display: grid; grid-template-columns: repeat(5, 1fr); background: #0a0d12; border-top: 1px solid var(--line); padding-bottom: var(--sab); }
 #nav button { position: relative; display: flex; flex-direction: column; align-items: center; gap: 1px; padding: 7px 0 6px; color: var(--dim); min-height: 52px; }

@@ -161,3 +161,8 @@ Additional chamber shapes/sizes, specialised pads, collectible machines, special
 * **Merge** starts at $25 (`CONFIG.merge.baseCost`), same 1.45 growth. **Gravity** replaces Bounce Power (`CONFIG.upgrades.gravity`, permanent node `eng_bounce`), **Double Hit** is new (`CONFIG.upgrades.doubleHit`; roll in `Game.onPadHit`, payout in `recordHit`, expectation `1 + p` in `economy.ts`). Starting Tier has 20 ranks, Starting Balls 49 (`src/core/skillconfig.ts`).
 * Numbers: `src/core/numeric.ts` (precision rule, `MAX_AMOUNT`, save sanitizing without a 1e15 clamp). Schema 7 migration in `src/core/save.ts` (`MIGRATIONS[6]`).
 * Data and rationale: `docs/gravity-bench.md`, `docs/gravity-compat.md`, `docs/progression-v0.3.2.md`, `docs/v032-*.md`, `docs/REPORT-v0.3.2.md`.
+
+## v0.3.3 — Tier-Based Merge Economy
+* **Merge price per source tier** (`CONFIG.merge`): `ceil(basePrice(t) × countGrowth(t)^k × (1 − Merge Discount))`, k = successful merges of tier t this run (`state.tierMergeCounts`, reset on Rebirth). Base $25, ×14 per tier for Standard–Amethyst, ×10 for Ruby–Inferno, ×6 from Frost up; growth 10 % per merge (5 % from Frost up). Supersedes the v0.2.1–v0.3.2 global counter (`LEGACY_GLOBAL_MERGE`, analysis only).
+* **Merge button**: highest affordable pair, otherwise disabled with the cheapest pair's price; pair indicator "●● › ● T1→2". Shared engine `planMerge` / `mergeTier` / `executeMerge` for the UI, the simulator and future Auto Merge.
+* Rationale, benchmarks and known issues (simulated machines hold fewer balls; wider strategy spread): `docs/REPORT-v0.3.3.md`.

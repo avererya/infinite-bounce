@@ -60,12 +60,22 @@ export const TIER_TABLE: TierRow[] = [
   T('Infinity', '#ffffff', '#3dffd0', 5.0, 'eye', 3, 8),
 ];
 
+/** one stage of the tier-based merge price curve (see CONFIG.merge) */
+export interface MergeStage {
+  /** first SOURCE tier this stage applies to */
+  fromTier: number;
+  /** basePrice(t + 1) / basePrice(t) for source tiers t in this stage */
+  baseGrowth: number;
+  /** price multiplier per successful merge of that source tier in the current run */
+  countGrowth: number;
+}
+
 export const CONFIG = {
   /** a brand-new save begins with this much cash (v0.3: a lone ball in The Box earns ≈ 0.1 $/s, so without it the first extra ball takes minutes) */
   newGame: { startingCash: 10 },
   /** app version (keep in sync with package.json and public/sw.js; a test enforces this) */
-  appVersion: '0.3.2',
-  saveVersion: 7,
+  appVersion: '0.3.3',
+  saveVersion: 8,
   saveKey: 'infinite-bounce:save',
   backupKey: 'infinite-bounce:save.bak',
 
@@ -88,14 +98,19 @@ export const CONFIG = {
 
   merge: {
     /**
-     * Cumulative merge pricing (v0.2.1): price of the NEXT merge, for any tier =
-     *   ceil(baseCost × costGrowth^runMergeCount × (1 − Merge Discount))
-     * runMergeCount = successful merges this run (reset by Rebirth). Chosen by simulation, see docs/ECONOMY.md.
-     * The minimum price (MIN_PRICE, $1) always applies; baseCost 0 ≈ free merging.
-     * v0.3.2: first merge $50 → $25 (growth unchanged), so merging is introduced within the first minutes.
+     * Tier-based merge pricing (v0.3.3). The price of merging two balls of SOURCE tier t (→ one ball of tier t + 1) is
+     *   ceil(basePrice(t) × countGrowth(t)^(successful merges of tier t this run) × (1 − Merge Discount)), never below MIN_PRICE
+     * Each source tier has its own counter (state.tierMergeCounts); merging one tier never changes another tier's price; all counters
+     * reset on Rebirth. basePrice(1) = firstPrice; basePrice(t + 1) = basePrice(t) × baseGrowth of the stage that contains t.
+     * Stages are data: a stage applies to every source tier from `fromTier` up to the next stage's `fromTier` − 1.
+     * Selected by simulation (docs/REPORT-v0.3.3.md, docs/v033-*.md); edit here to rebalance, nothing else hardcodes merge prices.
      */
-    baseCost: 25,
-    costGrowth: 1.45,
+    firstPrice: 25,
+    stages: [
+      { fromTier: 1, baseGrowth: 14, countGrowth: 1.10 },
+      { fromTier: 7, baseGrowth: 10, countGrowth: 1.10 },
+      { fromTier: 13, baseGrowth: 6, countGrowth: 1.05 },
+    ] as ReadonlyArray<MergeStage>,
   },
 
   pads: {
@@ -300,6 +315,12 @@ export const PRESTIGE = {
   /** minimum run duration (s) to count as a "fastest prestige" record (guards against bogus values) */
   minDurationRecord: 1,
 };
+
+/**
+ * v0.2.1–v0.3.2 global cumulative merge pricing: ceil(baseCost × costGrowth^(merges of ANY tier this run) × discount).
+ * NOT used by the game since v0.3.3; kept only so analysis scripts and reports can compare old and new pricing.
+ */
+export const LEGACY_GLOBAL_MERGE = { baseCost: 25, costGrowth: 1.45 } as const;
 
 /** Smallest price any discounted purchase can have. */
 export const MIN_PRICE = 1;

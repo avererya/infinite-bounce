@@ -1,10 +1,11 @@
 import {
-  addCash, buyBall, mergeBest, planMerge, buyPad, buyUpgrade, ballsFull, cheapestUpgrade, lowestPadSlot, mergeTier, mergeablePairs,
+  addCash, buyBall, mergeBest, nextMergeCost, planMerge, buyPad, buyUpgrade, ballsFull, cheapestUpgrade, lowestPadSlot, mergeTier, mergeablePairs,
   nextBallCost, nextPadCost, nextUpgradeCost, padsFull, upgradeAtMax, upgradePad,
 } from '../core/actions';
 import { CONFIG, UPGRADE_IDS, tierValue } from '../core/config';
-import { expectedCritFactor, expectedDoubleHitFactor, hitMultiplier, nextMergeCost, padMultiplier, pricePadUpgrade, stateGravityMultiplier } from '../core/economy';
+import { expectedCritFactor, expectedDoubleHitFactor, hitMultiplier, mergeCost, padMultiplier, priceMerge, pricePadUpgrade, stateGravityMultiplier } from '../core/economy';
 import { cloneState, freshState, type GameState } from '../core/state';
+import { skillEffects } from '../core/skills';
 import { gravityHitFactor, hitsPerSecond, slotShare } from './hitmodel';
 
 /**
@@ -139,7 +140,7 @@ function roi(): Strategy {
       const cands: Cand[] = [];
       const gain = (f: (t: GameState) => void) => { const t = cloneState(s); f(t); return incomeRate(t) - base; };
       for (const { tier } of mergeablePairs(s)) {
-        const cost = nextMergeCost(s);
+        const cost = priceMerge(s, tier);
         cands.push({ cost, gain: gain((t) => { t.cash = 1e300; mergeTier(t, tier); }), buy: () => mergeTier(s, tier) !== null });
       }
       if (!ballsFull(s)) cands.push({ cost: nextBallCost(s), gain: gain((t) => { t.balls.push({ id: 9e6, tier: 1 }); }), buy: () => buyBall(s) !== null });
@@ -179,6 +180,8 @@ export interface Milestones {
   balls50?: number; allPads?: number; earned1M?: number;
   /** v0.3.2 */
   firstRegular?: number; firstGravity?: number; firstDoubleHit?: number;
+  /** v0.3.3: first merge of a Standard / Copper / Gold pair */
+  mergeT1?: number; mergeT2?: number; mergeT3?: number;
 }
 
 export interface Sample {
@@ -189,15 +192,31 @@ export interface Sample {
 export function sampleOf(s: GameState, t: number): Sample {
   return {
     t, income: incomeRate(s), earned: s.run.cashEarned, cash: s.cash, balls: s.balls.length,
-    highestTier: s.balls.reduce((a, b) => Math.max(a, b.tier), 1), merges: s.runMergeCount, mergeCost: nextMergeCost(s),
+    highestTier: s.balls.reduce((a, b) => Math.max(a, b.tier), 1), merges: s.run.merges, mergeCost: nextMergeCost(s),
     pads: s.padLevels.length, padLevels: [...s.padLevels], padUpgrades: s.run.padUpgrades, upgradesBought: s.run.upgradesBought,
   };
+}
+
+/**
+ * Cash spent on merges this run, by source tier (MATHEMATICAL from the per-tier counters: within a run the Merge Discount cannot change,
+ * so merge k of tier t cost exactly mergeCost(t, k, discount)).
+ */
+export function mergeSpendByTier(s: GameState): Record<number, number> {
+  const out: Record<number, number> = {};
+  const d = 1 - skillEffects(s.meta).mergeDiscount;
+  s.tierMergeCounts.forEach((n, i) => {
+    if (!n) return;
+    let sum = 0;
+    for (let k = 0; k < n; k++) sum += Math.max(1, mergeCost(i + 1, k, d));
+    out[i + 1] = sum;
+  });
+  return out;
 }
 
 export interface SimResult {
   strategy: string; label: string; seconds: number;
   milestones: Milestones;
-  final: { cash: number; earned: number; balls: number; pads: number; padLevels: number[]; tiers: Record<number, number>; upgrades: Record<string, number>; income: number; highestTier: number };
+  final: { cash: number; earned: number; balls: number; pads: number; padLevels: number[]; tiers: Record<number, number>; upgrades: Record<string, number>; income: number; highestTier: number; mergesByTier: number[]; mergeSpend: Record<number, number> };
   samples: Sample[];
 }
 
@@ -220,6 +239,7 @@ export function simulate(strategy: Strategy, seconds = 7200, dt = 1, state: Game
     mark('firstBall', s.run.ballsBought > 0);
     mark('firstPad', s.run.padsBought > 0);
     mark('firstMerge', s.run.merges > 0);
+    for (const k of [1, 2, 3]) mark(`mergeT${k}` as keyof Milestones, (s.tierMergeCounts[k - 1] ?? 0) > 0);
     mark('balls10', s.balls.length >= 10);
     mark('balls20', s.balls.length >= 20);
     for (const k of [3, 4, 5, 6, 7, 8]) mark(`tier${k}` as keyof Milestones, s.run.highestTier >= k);
@@ -232,7 +252,7 @@ export function simulate(strategy: Strategy, seconds = 7200, dt = 1, state: Game
   for (const b of s.balls) tiers[b.tier] = (tiers[b.tier] ?? 0) + 1;
   return {
     strategy: strategy.id, label: strategy.label, seconds, milestones: ms,
-    final: { cash: s.cash, earned: s.run.cashEarned, balls: s.balls.length, pads: s.padLevels.length, padLevels: [...s.padLevels], tiers, upgrades: { ...s.upgrades }, income: incomeRate(s), highestTier: s.run.highestTier },
+    final: { cash: s.cash, earned: s.run.cashEarned, balls: s.balls.length, pads: s.padLevels.length, padLevels: [...s.padLevels], tiers, upgrades: { ...s.upgrades }, income: incomeRate(s), highestTier: s.run.highestTier, mergesByTier: [...s.tierMergeCounts], mergeSpend: mergeSpendByTier(s) },
     samples,
   };
 }

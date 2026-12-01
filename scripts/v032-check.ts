@@ -80,8 +80,8 @@ const game = <T>(page: Page, f: string): Promise<T> => page.evaluate(`(() => { c
     return JSON.stringify({ v: 6, savedAt: Date.now(), state: st });
   })();
   const page = await open(() => v6);
-  const st = await game<any>(page, '(g) => ({ gravity: g.state.upgrades.gravity, dh: g.state.upgrades.doubleHit, v: g.state.version, cash: g.state.cash, merges: g.state.runMergeCount, bv: g.state.upgrades.ballValue })');
-  check(st.gravity === 5 && st.dh === 0 && st.v === 7 && st.merges === 4 && st.bv === 2, 'v6 save migrated: Gravity rank 5, Double Hit 0, merge counter and other upgrades kept ' + JSON.stringify(st));
+  const st = await game<any>(page, '(g) => ({ gravity: g.state.upgrades.gravity, dh: g.state.upgrades.doubleHit, v: g.state.version, cash: g.state.cash, merges: g.state.run.merges, counts: g.state.tierMergeCounts, bv: g.state.upgrades.ballValue })');
+  check(st.gravity === 5 && st.dh === 0 && st.v === 8 && st.counts.every((x: number) => x === 0) && st.bv === 2, 'v6 save migrated (now through v8): Gravity rank 5, Double Hit 0, per-tier merge counters 0 (v0.3.3), other upgrades kept ' + JSON.stringify(st));
   check(st.cash > 1000, `refund for Bounce Power value not represented by Gravity ranks (cash ${st.cash.toFixed(0)})`);
   const modal = await page.$eval('#modal', (e) => ({ hidden: e.classList.contains('hidden'), t: (e as HTMLElement).innerText }));
   check(!modal.hidden && /Gravity rank 5/.test(modal.t), 'one-time migration notice is shown: ' + modal.t.replace(/\s+/g, ' ').slice(0, 140));
@@ -159,7 +159,7 @@ const game = <T>(page: Page, f: string): Promise<T> => page.evaluate(`(() => { c
   await page.click('#rb-confirm'); await sleep(700);
   const st = await game<any>(page, '(g) => ({ n: g.state.balls.length, tiers: [...new Set(g.state.balls.map((b) => b.tier))], disc: g.state.meta.discovered, cap: 50 })');
   check(st.n === 32 && st.tiers.length === 1 && st.tiers[0] === 20 && st.disc.includes(20), `Rebirth granted 32 balls of tier 20 and discovered it (${JSON.stringify(st.disc)})`);
-  await page.evaluate(() => { const g = (window as any).__game; g.state.cash = 1e9; });
+  await page.evaluate(() => { const g = (window as any).__game; g.state.cash = 1e299; }); // v0.3.3: advanced merges are priced per tier
   let merged = 0;
   for (let i = 0; i < 31; i++) { const ok = await page.evaluate(() => (window as any).__game.mergeBest()); if (ok) merged++; }
   const top = await game<any>(page, '(g) => ({ balls: g.state.balls.length, top: Math.max(...g.state.balls.map((b) => b.tier)), disc: g.state.meta.discovered.length })');

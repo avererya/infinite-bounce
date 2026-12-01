@@ -113,8 +113,11 @@ export interface GameState {
   balls: BallData[];
   nextBallId: number;
   ballsPurchased: number;
-  /** successful merges this run; drives cumulative merge pricing. Reset by Rebirth (lifetime.merges is not). */
-  runMergeCount: number;
+  /**
+   * v0.3.3 tier-based merge pricing: successful merges this run per SOURCE tier (index = tier − 1, so [0] = Standard merges).
+   * Each entry drives only that tier's merge price. Reset by Rebirth. Totals for statistics live in run.merges / lifetime.merges.
+   */
+  tierMergeCounts: number[];
   /** level per ACTIVE pad; index = slot index. length = active pad count */
   padLevels: number[];
   upgrades: Record<UpgradeId, number>;
@@ -139,6 +142,9 @@ export interface Flags {
 }
 
 export function defaultFlags(): Flags { return { mergeTutorialSeen: false }; }
+
+/** one zero counter per mergeable source tier (1 … maxTier − 1) */
+export function emptyTierMergeCounts(): number[] { return new Array(CONFIG.tiers.maxTier - 1).fill(0); }
 
 export function emptyStats(): Stats {
   return {
@@ -165,7 +171,7 @@ export function newState(now = Date.now(), cash = 0): GameState {
     balls,
     nextBallId: CONFIG.balls.startingBalls + 1,
     ballsPurchased: 0,
-    runMergeCount: 0,
+    tierMergeCounts: emptyTierMergeCounts(),
     padLevels: new Array(CONFIG.pads.startingPads).fill(1),
     upgrades,
     lifetime: emptyStats(),

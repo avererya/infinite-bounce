@@ -2,14 +2,14 @@
  * Economy report for docs: compares merge-growth variants across strategies at fixed checkpoints.
  * Usage: npx tsx scripts/economy-report.ts [--growth 1.25,1.3,1.35] [--minutes 240] [--set '{"balls.baseCost":15}'] [--only balanced]
  */
-import { CONFIG } from '../src/core/config';
+import { CONFIG, LEGACY_GLOBAL_MERGE } from '../src/core/config';
 import { formatDuration, formatMoney, formatNumber } from '../src/core/format';
 import { STRATEGIES, simulate, type SimResult } from '../src/sim/simulator';
 
 const arg = (k: string) => { const i = process.argv.indexOf('--' + k); return i > 0 ? process.argv[i + 1] : undefined; };
 const set = (path: string, v: unknown) => { const p = path.split('.'); let o: any = CONFIG; for (const x of p.slice(0, -1)) o = o[x]; o[p[p.length - 1]] = v; };
 for (const [k, v] of Object.entries(JSON.parse(arg('set') ?? '{}'))) set(k, v);
-const growths = (arg('growth') ?? String(CONFIG.merge.costGrowth)).split(',').map(Number);
+const growths = (arg('growth') ?? String(LEGACY_GLOBAL_MERGE.costGrowth)).split(',').map(Number);
 const minutes = Number(arg('minutes') ?? 240);
 const only = arg('only')?.split(',');
 const ids = only ?? ['merge', 'balls', 'pads', 'padlevels', 'balanced'];

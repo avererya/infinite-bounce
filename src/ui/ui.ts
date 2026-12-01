@@ -1,8 +1,9 @@
 import {
-  bulkUpgradeQuote, lowestPadSlot, nextBallCost, nextPadCost, nextUpgradeCost, padsFull, planMerge, upgradeAtMax,
+  bulkUpgradeQuote, lowestPadSlot, mergeablePairs, nextBallCost, nextMergeCost, nextPadCost, nextUpgradeCost, padsFull, planMerge, upgradeAtMax,
+  type MergePlan,
 } from '../core/actions';
 import { CONFIG, UPGRADE_IDS, tierDef, tierValue, type UpgradeId } from '../core/config';
-import { ballCapacity, nextMergeCost, padMultiplier, pricePadUpgrade, upgradeEffectValue } from '../core/economy';
+import { ballCapacity, mergeCountGrowth, padMultiplier, priceMerge, pricePadUpgrade, tierMergeCount, upgradeEffectValue } from '../core/economy';
 import { formatDuration, formatMoney, formatNumber } from '../core/format';
 import type { OfflineReport } from '../core/offline';
 import { representativeRate } from '../core/rate';
@@ -78,7 +79,7 @@ export class UI {
     $('btn-ball').addEventListener('click', () => this.game.buyBall());
     $('btn-pad').addEventListener('click', () => this.game.buyPad());
     $('btn-uppad').addEventListener('click', () => this.game.upgradePad());
-    $('btn-merge').addEventListener('click', () => this.game.mergeBest());
+    $('btn-merge').addEventListener('click', () => { if (!this.game.mergeBest(this.shownMerge ?? undefined)) this.refreshMerge(); });
     $('sheet').addEventListener('click', (e) => { if (e.target === $('sheet')) this.closeSheet(); });
   }
 
@@ -254,7 +255,7 @@ export class UI {
       + row('Current run duration', formatDuration(run.playSeconds)) + row('Lifetime cash earned', formatMoney(life.cashEarned))
       + row('Rebirth requirement (this run)', formatMoney(m.currentThreshold));
     const hist = m.history.slice(-5).reverse().map((h) => `<div class="row"><span>#${h.n} · ${formatDuration(h.durationSeconds)} · req ${formatMoney(h.threshold)} · ${tierDef(h.highestTier).name}, ${h.peakBalls} balls</span><b>${formatMoney(h.runEarnings)} → ${formatNumber(h.cores)}</b></div>`).join('');
-    $('stats-body').innerHTML = `<div class="grp">Rebirth &amp; Cores</div>${prestigeRows}${hist ? `<div class="grp">Recent Rebirths</div>${hist}` : ''}<div class="grp">Current run</div>${this.statRows(run)}<div class="row"><span>Next merge cost</span><b>${formatMoney(nextMergeCost(s))}</b></div><div class="grp">Lifetime</div>${this.statRows(life)}
+    $('stats-body').innerHTML = `<div class="grp">Rebirth &amp; Cores</div>${prestigeRows}${hist ? `<div class="grp">Recent Rebirths</div>${hist}` : ''}<div class="grp">Current run</div>${this.statRows(run)}<div class="row"><span>Next merge cost</span><b>${Number.isFinite(nextMergeCost(s)) ? formatMoney(nextMergeCost(s)) : '—'}</b></div>${this.mergeTierRows()}<div class="grp">Lifetime</div>${this.statRows(life)}
       ${this.chamberStatsHtml()}<div class="grp">Income</div>
       <div class="row"><span>Cash / second (10s avg)</span><b>${formatMoney(this.game.rate.perSecond)}</b></div>
       <div class="row"><span>Saved offline rate</span><b>${formatMoney(representativeRate(s.rate))}/s</b></div>
@@ -526,33 +527,61 @@ export class UI {
     this.refreshMerge();
   }
 
+  /** current-run merge count and next price for every tier merged or mergeable this run (explains why prices differ by tier) */
+  private mergeTierRows(): string {
+    const s = this.game.state;
+    const tiers = new Set<number>();
+    s.tierMergeCounts.forEach((n, i) => { if (n > 0) tiers.add(i + 1); });
+    for (const p of mergeablePairs(s)) tiers.add(p.tier);
+    return [...tiers].sort((a, b) => a - b).map((t) => `<div class="row"><span>${tierDef(t).name} merges · next price</span><b>${formatNumber(tierMergeCount(s, t))} · ${formatMoney(priceMerge(s, t))}</b></div>`).join('');
+  }
+
   /** one-time, dismissible first-merge hint (shown only when a pair exists AND a merge is affordable) */
   private maybeMergeTip(ready: boolean) {
     const f = this.game.state.flags;
     const tip = $('tip');
     if (f.mergeTutorialSeen || !ready) { if (f.mergeTutorialSeen) tip.classList.add('hidden'); return; }
     if (!tip.classList.contains('hidden')) return;
-    $('tip-text').textContent = 'Merge two matching balls into a more valuable ball. Higher-tier balls earn more cash with every pad hit.';
+    $('tip-text').textContent = 'Merge two matching balls into a more valuable ball. Higher-tier balls earn more cash with every pad hit. Each tier has its own merge price, so Standard merges stay cheap.';
     tip.classList.remove('hidden');
     $('tip-ok').onclick = () => { f.mergeTutorialSeen = true; tip.classList.add('hidden'); this.game.persist(); };
   }
 
+  /** the plan the Merge button currently shows; a tap performs exactly this merge (revalidated) and nothing else */
+  private shownMerge: MergePlan | null = null;
+  private mergePairKey = '';
+
   private refreshMerge() {
     const s = this.game.state;
     const plan = planMerge(s);
+    this.shownMerge = plan;
     const b = $<HTMLButtonElement>('btn-merge');
     b.disabled = plan.kind !== 'ready';
     const title = b.querySelector('.act-t') as HTMLElement;
+    title.textContent = 'Merge';
+    const pair = $('btn-merge-pair');
     if (plan.kind === 'none') {
-      title.textContent = 'Merge';
       this.setAct('btn-merge', 'need 2 alike', false, false);
+      if (this.mergePairKey !== '') { pair.innerHTML = ''; this.mergePairKey = ''; }
       b.style.removeProperty('--tier'); b.title = 'Two balls of the same tier are required';
+      b.setAttribute('aria-label', 'Merge: two balls of the same tier are required');
       return;
     }
     this.maybeMergeTip(plan.kind === 'ready');
     const from = tierDef(plan.tier), to = tierDef(plan.tier + 1);
-    title.textContent = 'Merge'; // the resulting tier is shown by the merge effect and the tooltip, not the label
-    b.title = `${from.name} + ${from.name} → ${to.name} · merge #${s.runMergeCount + 1} this run · every merge costs the same at a given time; each one raises the next price ×${CONFIG.merge.costGrowth}`;
+    // compact pair indicator: two source balls → result ball (tier numbers keep it readable without the full names)
+    const key = `${plan.tier}`;
+    if (this.mergePairKey !== key) {
+      this.mergePairKey = key;
+      const dot = (c: string, g: string) => `<i style="background:${c};box-shadow:0 0 4px ${g}"></i>`;
+      pair.innerHTML = `${dot(from.color, from.glow)}${dot(from.color, from.glow)}<b>›</b>${dot(to.color, to.glow)}<em>T${plan.tier}→${plan.tier + 1}</em>`;
+    }
+    const n = tierMergeCount(s, plan.tier);
+    const why = plan.kind === 'ready'
+      ? 'the highest-tier pair you can afford'
+      : 'no pair is affordable yet; this is the cheapest pair';
+    b.title = `${from.name} + ${from.name} → ${to.name} (${why}). Each ball tier has its own merge price: ${from.name} merges this run: ${n}; each one raises only the next ${from.name} price ×${mergeCountGrowth(plan.tier)}.`;
+    b.setAttribute('aria-label', `Merge ${from.name} + ${from.name} into ${to.name} for ${formatMoney(plan.cost)}`);
     b.style.setProperty('--tier', to.glow);
     this.setAct('btn-merge', formatMoney(plan.cost), plan.kind === 'ready', true);
   }

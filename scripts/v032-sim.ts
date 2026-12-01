@@ -144,9 +144,9 @@ if (part === 'access') {
     while (t < limit) {
       addCash(s, incomeRate(s)); t++;
       for (let g = 0; g < 400 && mergeFirst.step(s); g++) { /* spend */ }
-      if (s.balls.some((b) => b.tier >= target)) return { t, target, merges: s.runMergeCount };
+      if (s.balls.some((b) => b.tier >= target)) return { t, target, merges: s.run.merges };
     }
-    return { t: Infinity, target, merges: s.runMergeCount };
+    return { t: Infinity, target, merges: s.run.merges };
   };
   log('| Starting Tier rank | Starting Balls rank | balls | target tier | time @0 Cores | time @1,000 Cores | merges done |\n|---|---|---|---|---|---|---|');
   for (const [tr, br] of [[0, 31], [2, 31], [4, 4], [4, 15], [4, 31], [4, 49], [9, 15], [9, 31], [9, 49], [12, 31], [14, 31], [17, 31], [19, 31], [19, 49], [20, 49]] as Array<[number, number]>) {

@@ -2,7 +2,7 @@ import { CONFIG, PRESTIGE, UPGRADE_IDS, prestigeThresholdFor } from './config';
 import { DEFAULT_CHAMBER, LEGACY_CHAMBER, CHAMBERS, getChamber, isChamberId } from '../physics/chambers';
 import { NODE_BY_ID, legacyCostOfRanks, prereqsMet, rankCost, totalSpent } from './skills';
 import { SKILL_NODES, ROOT_ID } from './skillconfig';
-import { defaultSettings, emptyChamberStats, emptyStats, newMeta, newState, freshState, type ChamberStats, type GameState, type Meta, type PrestigeRecord, type Stats } from './state';
+import { defaultSettings, emptyChamberStats, emptyTierMergeCounts, emptyStats, newMeta, newState, freshState, type ChamberStats, type GameState, type Meta, type PrestigeRecord, type Stats } from './state';
 import { discoverTier } from './chamberlogic';
 import { discounted, skillEffects } from './skills';
 import { MAX_AMOUNT, sanitizeAmount } from './numeric';
@@ -140,6 +140,29 @@ MIGRATIONS[6] = (old) => {
   }
   return { ...old, upgrades: up, cash: Math.min(MAX_AMOUNT, cash + mig.refund), flags };
 };
+
+/**
+ * v7 (v0.3.2) -> v8 (v0.3.3): tier-based merge pricing.
+ * v7 saves only hold one global `runMergeCount` (successful merges this run, any tier); per-tier history was never recorded, so it
+ * cannot be split by tier. Every per-tier pricing counter therefore starts at 0 for the run in progress (a deliberate one-time
+ * benefit; nothing is attributed to Standard or invented). The global counter is dropped: it no longer prices anything, and the run
+ * and lifetime merge totals (run.merges / lifetime.merges) are kept untouched. Cash, balls, pads, upgrades, Cores, threshold,
+ * discoveries, chamber stats, history and settings pass through unchanged. No refund, no recalculation.
+ */
+MIGRATIONS[7] = (old) => {
+  if (!old || typeof old !== 'object') return old;
+  const { runMergeCount: _dropped, ...rest } = old;
+  void _dropped;
+  return { ...rest, tierMergeCounts: emptyTierMergeCounts() };
+};
+
+/** per-tier merge counters from an untrusted save: whole numbers in [0, 1e9], one per mergeable tier, anything else 0 */
+export function sanitizeTierMergeCounts(x: unknown): number[] {
+  const out = emptyTierMergeCounts();
+  if (!Array.isArray(x)) return out;
+  for (let i = 0; i < out.length; i++) out[i] = int(x[i], 0, 0, 1e9);
+  return out;
+}
 
 const num = (x: unknown, d: number, min = 0, max = Number.MAX_VALUE): number =>
   typeof x === 'number' && Number.isFinite(x) ? Math.min(max, Math.max(min, x)) : d;
@@ -286,7 +309,7 @@ export function sanitizeState(raw: any, now = Date.now()): GameState {
     balls: capped,
     nextBallId: nextId,
     ballsPurchased: int(raw.ballsPurchased, 0),
-    runMergeCount: int(raw.runMergeCount, 0, 0, 1e6),
+    tierMergeCounts: sanitizeTierMergeCounts(raw.tierMergeCounts),
     padLevels,
     upgrades,
     lifetime,
