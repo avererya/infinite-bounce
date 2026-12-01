@@ -307,7 +307,25 @@ SIMULATED (`docs/v040-campaigns.md`): continuous active play with a balanced buy
 
 **Casual (30 / 90 / 365 days)**: see the table below, from `docs/v040-casual.md`.
 
-CASUAL_TABLE
+Daily sessions with the rest of each day offline under the real offline rule. The saved rate excludes abilities. Each player uses a balanced buyer, Rebirths at 5× the minimum reward and spends Cores in a balanced way. In every mode the ability and Auto Merge nodes are bought; the "no … use" rows never press them or switch Auto Merge on.
+
+| player | mode | day 30: Rebirths · lifetime Cores | day 90 | day 365 | offline share of earnings |
+|---|---|---|---|---|---|
+| 15 min/day | no ability or Auto Merge use | 709 · 34.65K | 994 · 90.87K | 1,379 · 234.5K | 99 % |
+| 15 min/day | Auto Merge, abilities every 10 min | 783 · 44.41K | 1,030 · 98.88K | 1,430 · 197.25K | 99 % |
+| 15 min/day | Auto Merge, abilities every 30 s | 796 · 39.89K | 1,076 · 83.46K | 1,446 · 150.84K | 98 % |
+| 30 min/day | no ability or Auto Merge use | 845 · 39.39K | 1,048 · 76.47K | 1,373 · 160.38K | 99 % |
+| 30 min/day | Auto Merge, abilities every 10 min | 877 · 45.52K | 1,090 · 80.92K | 1,441 · 135.72K | 98 % |
+| 30 min/day | Auto Merge, abilities every 30 s | 900 · 46.35K | 1,127 · 74.46K | 1,473 · 121.86K | 97 % |
+| 60 min/day (2 sessions) | no ability or Auto Merge use | 972 · 54.2K | 1,163 · 86.53K | 1,547 · 133.2K | 97 % |
+| 60 min/day (2 sessions) | Auto Merge, abilities every 10 min | 985 · 53.61K | 1,210 · 83.94K | 1,552 · 117.13K | 95 % |
+| 60 min/day (2 sessions) | Auto Merge, abilities every 30 s | 1,034 · 55.52K | 1,253 · 83.14K | 1,554 · 105.73K | 93 % |
+
+**What the casual table shows:**
+
+* For casual players, more than 93 % of earnings are offline, and offline income is never boosted. The new features add only **+1 to +12 % more Rebirths** by day 30 and +0 to +5 % by day 365, so idle players are not left behind.
+* By day 365 every profile owns about 28 to 32 of the 40 ability ranks and Auto Merge rank 8 to 10. That is a PROJECTION from the simulator.
+* **Lifetime Cores on day 365 are lower** with more active use, even though there are more Rebirths. A plausible cause is that faster, more frequent Rebirths at a lower reward each change how the balanced Core spender splits its Cores. This hypothesis is unverified and listed in §25.
 
 ## 17. Active versus idle gameplay comparisons
 
@@ -444,9 +462,11 @@ MEASURED in headless Chromium with software rendering and emulated touch viewpor
 * **Simulated players are scripted.** They react perfectly to prices, and the ability policies are models of human behaviour (ASSUMPTION).
 * **Merge Madness** has little economic value in the simulations (§17). This is a design note and nothing was changed.
 * **The hand-made "intermediate" and "late" profiles** in `src/sim/v040sim.ts` turned out unrealistic, for example Rebirth-eligible within seconds. The ability study therefore uses real campaign snapshots (#25, #100, #250) instead, and the growth study uses fresh and early profiles only.
+* **Lifetime Cores in the casual simulation**: on day 365, more active ability use gives more Rebirths but fewer lifetime Cores (§16). The cause is not analysed.
 * **Gravity Surge cells below ×1.0** exist only for 1-ball / 1-pad Hourglass and Bowl machines, which is noise-dominated (§6).
 * **Core Drop coordination**: a parallel Core Drop thread is changing the Rebirth flow and save schema. Before merging, main and open PRs are checked. If Core Drop merged first, this branch rebases on it, takes schema 10, and calls `endAbilitiesForRebirth` and the Auto Merge timer reset from its Rebirth lock step.
 
 ## 26. PR and deployment status
 
-PR_STATUS
+* **Branch**: `claude/project-thread-iky183`, delivered as one PR to `main`. Under the standing rule it is merged automatically once the checks are green, and Cloudflare Pages deploys `main` through the existing Git integration.
+* **Core Drop**: when this PR was opened, `main` was still at v0.3.3 and the parallel Core Drop work had no open PR. This release therefore takes **save schema 9**. The Core Drop release rebases on it, takes schema 10 with an additive migration, and calls `endAbilitiesForRebirth` and the Auto Merge timer reset from its Rebirth lock step. Its thread has been told about the fields this release adds.
