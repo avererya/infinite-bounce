@@ -29,7 +29,7 @@ Detail files:
 * **Offline protection**: the saved offline rate is fed a baseline income stream that excludes all ability effects. This was MEASURED with the real Game class.
 * **Statistics**: new run and lifetime counters, listed in §18.
 * **Save schema 8 → 9**: an additive migration, described in §20.
-* **Ball growth investigation**: five growth rates simulated, a recommendation made (§14), and **25 % still shipped**.
+* **Ball growth investigation**: five growth rates simulated, a recommendation made (§14), and 20 % later shipped after approval.
 * **Unchanged, as instructed**:
   * 25 tiers, 4.25× scaling and Standard-only purchases
   * The tier-based merge prices
@@ -263,7 +263,7 @@ SIMULATED (`docs/v040-growth.md` for 120 min runs and `docs/v040-extended.md` fo
 
 ## 14. Recommended ball purchase growth rate (NOT implemented)
 
-**Recommendation: 20 %.** The shipped game still uses 25 %.
+**Recommendation: 20 %.** Approved by Ryan after the first v0.4.0 release and shipped in a follow-up PR (`CONFIG.balls.costGrowth` 1.25 → 1.20). All other numbers in this report were simulated at 25 % growth unless a table says otherwise.
 
 * **Gain**: it is the lowest rate whose gains are steady rather than threshold jumps.
   * Income is ×1.0 to ×2.7 at 2 h and ×1.1 to ×5.1 at 8 h, depending on the buyer.
@@ -272,7 +272,7 @@ SIMULATED (`docs/v040-growth.md` for 120 min runs and `docs/v040-extended.md` fo
 * **Biggest beneficiaries**: players who keep a large machine with the new Auto Merge minimum ball setting. With minimum 30, the first Rebirth drops from 33 to 23 minutes, so a populated machine costs much less progress.
 * **Why not lower**: at 17.5 % and 15 % several buyers jump ×3 to ×15 in income because cheap balls let them reach an extra tier hours earlier (Tier 8 appears inside 2 h at 15 %). That makes advanced tiers too easy, which is the risk the spec named.
 * **Why not 22.5 %**: it is safe but changes little (×1.03 to ×1.2 for most buyers).
-* **Approval**: shipping 20 % needs Ryan's approval. It is a one-line change: `CONFIG.economy` ball growth 1.25 → 1.20.
+* **Approval**: given. The change is one line: `CONFIG.balls.costGrowth` 1.25 → 1.20. The one existing test that pinned the old 25 % behaviour ("never holds 10 balls in 2 h") was relaxed; the existing ball-price test now expects $10 / $12 / ceil(10 × 1.2⁴).
 
 ## 15. Machine population findings
 

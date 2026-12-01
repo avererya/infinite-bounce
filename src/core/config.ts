@@ -92,7 +92,7 @@ export const CONFIG = {
     capacity: 50,
     baseCost: 10,
     /** cost = ceil(baseCost * costGrowth^(paid ball purchases this run)); starting balls from skills are not paid purchases */
-    costGrowth: 1.25,
+    costGrowth: 1.2,
     radius: 8,
   },
 
